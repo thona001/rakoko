@@ -61,11 +61,11 @@ namespace PhotoIdle
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
             var px = new Color32[w * h];
             bool modern = style == RugStyle.Modern;
-            // Classic: 붉은 페르시안 러그 / Modern: 민트색 러그 (Sprout Lands 팔레트의 청록 계열)
-            var border = modern ? new Color32(0xD6, 0xF1, 0xCD, 255) : new Color32(214, 170, 92, 255);
-            var outer = modern ? new Color32(0x7B, 0xA6, 0xB4, 255) : new Color32(122, 30, 26, 255);
-            var inner = modern ? new Color32(0x9B, 0xD4, 0xC3, 255) : new Color32(158, 44, 34, 255);
-            var motif = modern ? new Color32(0xB1, 0xE0, 0xBE, 255) : new Color32(226, 176, 98, 255);
+            // Classic: 붉은 페르시안 러그 / Modern: 먼지 낀 파랑 러그 (CatRoomFree 색)
+            var border = modern ? new Color32(0xFA, 0xFC, 0xFE, 255) : new Color32(214, 170, 92, 255);
+            var outer = modern ? new Color32(0x82, 0xA9, 0xCA, 255) : new Color32(122, 30, 26, 255);
+            var inner = modern ? new Color32(0xD7, 0xE3, 0xED, 255) : new Color32(158, 44, 34, 255);
+            var motif = modern ? new Color32(0xB5, 0xD8, 0xE0, 255) : new Color32(226, 176, 98, 255);
 
             // 각 픽셀을 칸 좌표 (u, v) ∈ [0, cellsC] × [0, cellsR] 로 되돌려 무늬를 정합니다
             for (int y = 0; y < h; y++)

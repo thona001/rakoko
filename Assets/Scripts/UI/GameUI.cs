@@ -19,10 +19,12 @@ namespace PhotoIdle
         public static GameUI I { get; private set; }
 
         // ─── 스타일 ───
-        static readonly Color PanelColor  = new Color(0.17f, 0.11f, 0.08f, 0.94f);
-        static readonly Color FrameColor  = new Color(0.88f, 0.68f, 0.38f);
-        static readonly Color ButtonColor = new Color(0.45f, 0.28f, 0.16f);
-        static readonly Color TextLight   = new Color(1f, 0.95f, 0.88f);
+        // 방 그림(CatRoomFree 색)에 맞춘 먼지 낀 남색·파랑 + 복숭아빛 테두리
+        static readonly Color PanelColor  = new Color32(0x49, 0x65, 0x7D, 0xF0);
+        static readonly Color FrameColor  = new Color32(0xF3, 0xD5, 0xB9, 0xFF);
+        static readonly Color ButtonColor = new Color32(0x67, 0x8B, 0xAA, 0xFF);
+        static readonly Color TextLight   = new Color32(0xFE, 0xFB, 0xEC, 0xFF);
+        static readonly Color TextDark    = new Color32(0x3A, 0x52, 0x67, 0xFF);
 
         static Font _font;
         public static Font UIFont
@@ -157,7 +159,7 @@ namespace PhotoIdle
             var albumBtn = AddButton(_hudLayer, "앨범", 40, () => OpenPanel(_albumPanel), out _);
             Place((RectTransform)albumBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(190, 36), new Vector2(340, 110));
 
-            var tip = AddText(_hudLayer, "Tip", "캐릭터를 눌러보세요!", 26, TextAnchor.LowerLeft, new Color(1f, 0.95f, 0.88f, 0.7f));
+            var tip = AddText(_hudLayer, "Tip", "캐릭터를 눌러보세요!", 26, TextAnchor.LowerLeft, new Color(TextDark.r, TextDark.g, TextDark.b, 0.8f));
             Place(tip.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(28, 24), new Vector2(500, 50));
         }
 
@@ -363,7 +365,7 @@ namespace PhotoIdle
             {
                 var rt = NewRect("Bubble", _bubbleLayer);
                 rt.pivot = new Vector2(0.5f, 0f);
-                var img = AddFramedImage(rt, new Color(1f, 0.98f, 0.93f, 0.96f), new Color(0.35f, 0.22f, 0.14f));
+                var img = AddFramedImage(rt, new Color(1f, 0.98f, 0.93f, 0.96f), PanelColor);
                 img.raycastTarget = false;
                 var layout = rt.gameObject.AddComponent<HorizontalLayoutGroup>();
                 layout.padding = new RectOffset(22, 22, 10, 10);
@@ -376,7 +378,7 @@ namespace PhotoIdle
                 var t = trt.gameObject.AddComponent<Text>();
                 t.font = UIFont;
                 t.fontSize = 30;
-                t.color = new Color(0.25f, 0.15f, 0.1f);
+                t.color = TextDark;
                 t.alignment = TextAnchor.MiddleCenter;
                 t.horizontalOverflow = HorizontalWrapMode.Overflow;
                 t.raycastTarget = false;
@@ -394,7 +396,7 @@ namespace PhotoIdle
         {
             var t = AddText(_bubbleLayer, "Float", text, 40, TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.3f));
             var o = t.gameObject.AddComponent<Outline>();
-            o.effectColor = new Color(0.2f, 0.1f, 0.05f);
+            o.effectColor = TextDark;
             o.effectDistance = new Vector2(2, -2);
             var rt = t.rectTransform;
             rt.anchorMin = rt.anchorMax = Vector2.zero;
@@ -471,9 +473,9 @@ namespace PhotoIdle
             card.badge.text = badge;
             if (!owned)
             {
-                card.frame.color = new Color(0.25f, 0.21f, 0.18f);
+                card.frame.color = new Color32(0x3A, 0x52, 0x67, 0xFF);
                 card.photo.sprite = null;
-                card.photo.color = new Color(0.1f, 0.08f, 0.07f);
+                card.photo.color = new Color32(0x2A, 0x3B, 0x4A, 0xFF);
                 card.mini.sprite = PixelSprites.Hero;
                 card.mini.color = new Color(0f, 0f, 0f, 0.85f); // 실루엣
                 card.mini.enabled = true;

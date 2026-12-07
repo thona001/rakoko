@@ -11,22 +11,22 @@ using System.Drawing;
 using System.Drawing.Imaging;
 
 public class IsoFurn {
-  // ── Sprout Lands 기본 팔레트 (8색씩 12계열, 어두운 → 밝은) ──
+  // ── CatRoomFree 에셋의 차분한 파스텔에서 뽑은 색 (8색씩 12계열, 어두운 → 밝은) ──
   static readonly string[] Pal = (
-    "713970,8A4A70,A35B70,AF6776,BD757E,D99A9A,E8B5AC,F3D8C5," +
-    "6B4B5B,865161,A16159,BA7C54,D79E61,EEBA77,F2CF8C,F7EBAA," +
-    "795E53,957A4B,B09643,BFA954,D4C169,EAE178,EEEE9B,F3F2C0," +
-    "566560,67835C,78A158,8DB15D,A4C263,C0D470,D2E077,E8EEAA," +
-    "505E77,5F7A79,6E967C,82A884,97BB8E,AED499,C2E09A,DFF0BB," +
-    "4A588E,577297,658CA1,7BA6B4,8CBFC2,9BD4C3,B1E0BE,D6F1CD," +
-    "4C468B,555793,5F699C,7180B1,8599C7,92B2D4,99C5DE,CBE0DE," +
-    "504086,5C4E92,685D9E,766DAA,867FB8,A09DD4,BCAFDE,DDD5DE," +
-    "583F83,694A87,7B568C,90689F,A77BB3,C89DD1,D8B1E0,EBD6E0," +
-    "754C60,90625D,AA7959,B68962,C49A6C,DCB98A,E8CFA6,F3E5C2," +
-    "645552,7B6762,8C7369,9D866F,B2A486,C4BC93,DED9AB,F0EFB9," +
-    "353738,474A4B,545959,6B7470,818B83,9DA89A,C1C8B9,DCE0D2").Split(',');
+    "834E52,8A5D5D,956868,B17575,D5ADA5,EAD1D1,F1D8CE,FEF4E8," +   // ROSE 먼지 낀 장미색
+    "3F3431,4E403B,5C504C,60504D,6E5E5B,786A67,8E7874,9C867F," +   // DARK 화분·책장 안쪽
+    "B5AA9D,C3BEAE,D6D0BF,DFD9C8,E7E1CF,EFEBDA,FDFDEF,FEFBEC," +   // CREAM 손잡이
+    "1E3A30,234337,254E3E,2F6852,3B8366,5E9C80,7FB096,A3C9B4," +   // GREEN 진한 잎
+    "454A37,555C43,636A4D,8CA694,A9BFAA,B5D1BD,C6CDB0,E1EAD9," +   // SAGE
+    "4D6D7C,567895,748EA6,8CA694,9DBBB0,B5D1BD,C8DECF,E1EEE6," +   // MINT 방석
+    "3A5267,49657D,567D9F,678BAA,82A9CA,B5D8E0,D7E3ED,FAFCFE," +   // BLUE 먼지 낀 파랑
+    "4A4656,5A5468,696571,726983,978DAA,B3AAC4,D3CDE0,F0EBF4," +   // LILAC
+    "4A4656,5A5468,696571,726983,978DAA,B3AAC4,D3CDE0,F0EBF4," +   // LILAC (책)
+    "754F41,9C6A57,B57E69,BF9780,DCAC8E,E8B293,F3D5B9,FCF6E4," +   // WOOD 복숭아빛 원목
+    "C3BEAE,CDC6B4,D6D0BF,DFD9C8,E7E1CF,EFEBDA,FDFDEF,FEFBEC," +   // IVORY 모니터·베개·상판
+    "515151,6E6E6E,8A8A8A,A3A3A3,BFBFBF,CACACA,E6E6E6,EDEDED").Split(','); // GREY
   public static Color P(int ramp, int i) { int rgb = Convert.ToInt32(Pal[ramp * 8 + Math.Max(0, Math.Min(7, i))], 16); return Color.FromArgb(255, rgb >> 16, (rgb >> 8) & 255, rgb & 255); }
-  // 계열 번호
+  // 계열 번호 (이름은 예전 그대로, 색은 위 표)
   public const int PINK = 0, ORANGE = 1, YELLOW = 2, GREEN = 3, SAGE = 4, TEAL = 5, BLUE = 6, INDIGO = 7, PURPLE = 8, WOOD = 9, KHAKI = 10, GREY = 11;
 
   static Dictionary<int, int[]> _index;
@@ -34,8 +34,13 @@ public class IsoFurn {
     if (_index == null) { _index = new Dictionary<int, int[]>(); for (int r = 0; r < 12; r++) for (int i = 0; i < 8; i++) _index[P(r, i).ToArgb()] = new[] { r, i }; }
     int[] ri; return _index.TryGetValue(c.ToArgb(), out ri) ? ri : null;
   }
-  // 테두리: 나무·주황은 가장 진한 색, 나머지는 같은 계열에서 4단계 진한 색
-  static Color Outline(Color c) { var ri = Find(c); if (ri == null) return P(WOOD, 0); return (ri[0] == WOOD || ri[0] == ORANGE) ? P(ri[0], 0) : P(ri[0], ri[1] - 4); }
+  // 테두리: 나무는 진한 복숭아색, 화분(DARK)은 가장 진한 색, 나머지는 같은 계열에서 4단계 진한 색
+  static Color Outline(Color c) {
+    var ri = Find(c); if (ri == null) return P(WOOD, 1);
+    if (ri[0] == WOOD) return P(WOOD, 1);
+    if (ri[0] == ORANGE) return P(ORANGE, 0);
+    return P(ri[0], ri[1] - 4);
+  }
   static Color Lighter(Color c) { var ri = Find(c); return ri == null ? c : P(ri[0], ri[1] + 1); }
 
   // ── 그림판 ──
@@ -129,14 +134,14 @@ public class IsoFurn {
       f.Box(0, 32, 0, 4, 0, 26, Wd(6), Wd(5), Wd(4), panel);                    // 머리판
       f.Box(0, 32, 4, 45, 0, 9, Wd(5), Wd(4), Wd(3));                            // 틀
       f.Box(1, 31, 4, 44, 9, 13, P(KHAKI, 7), P(KHAKI, 6), P(KHAKI, 5));         // 매트리스
-      f.Box(6, 26, 6, 15, 13, 17, P(WOOD, 7), P(WOOD, 6), P(WOOD, 5),            // 크림색 베개
-        (face, a, b) => face == 0 && (a < 1.5 || a > 18.5 || b < 1.5 || b > 7.5) ? (Color?)P(WOOD, 6) : null);
+      f.Box(6, 26, 6, 15, 13, 17, P(KHAKI, 7), P(KHAKI, 6), P(KHAKI, 5),         // 크림색 베개
+        (face, a, b) => face == 0 && (a < 1.5 || a > 18.5 || b < 1.5 || b > 7.5) ? (Color?)P(KHAKI, 6) : null);
     }
-    // 이불: 접힌 윗단은 밝은 분홍, 바느질 점 무늬
-    f.Box(0.5, 31.5, 18, 45, 9, 14.5, P(PINK, 6), P(PINK, 5), P(PINK, 4), (face, a, b) => {
-      if (face == 0 && b < 5) return (Color?)(b < 4.2 ? P(PINK, 7) : P(PINK, 5));
-      if (face == 0 && ((int)Math.Floor(a) % 6 == 3) && ((int)Math.Floor(b) % 6 == 2)) return P(PINK, 7);
-      if (face == 1 && b > 4 && ((int)Math.Floor(a) % 6 == 3)) return P(PINK, 6);
+    // 이불: 먼지 낀 파랑, 접힌 윗단은 밝게, 바느질 점 무늬
+    f.Box(0.5, 31.5, 18, 45, 9, 14.5, P(BLUE, 4), P(BLUE, 3), P(BLUE, 2), (face, a, b) => {
+      if (face == 0 && b < 5) return (Color?)(b < 4.2 ? P(BLUE, 6) : P(BLUE, 3));
+      if (face == 0 && ((int)Math.Floor(a) % 6 == 3) && ((int)Math.Floor(b) % 6 == 2)) return P(BLUE, 5);
+      if (face == 1 && b > 4 && ((int)Math.Floor(a) % 6 == 3)) return P(BLUE, 4);
       return null;
     });
     f.Box(0, 32, 45, 48, 0, 16, Wd(6), Wd(5), Wd(4), (face, a, b) => (face == 1 && a > 4 && a < 28 && b > 4 && b < 12) ? (Color?)(((int)a == 5 || (int)a == 27 || (int)b == 5 || (int)b == 11) ? Wd(3) : Wd(5)) : null); // 발판
@@ -152,7 +157,7 @@ public class IsoFurn {
     f.Box(19, 31, 1, 15, 4, 17, Wd(5), Wd(4), Wd(3), (face, a, b) =>           // 서랍장
       face == 1 && ((int)b == 6 || (int)b == 11) ? (Color?)Wd(2) : (face == 1 && (int)a == 6 && ((int)b == 8 || (int)b == 13)) ? (Color?)P(YELLOW, 6) : null);
     f.Box(1, 4, 12, 15, 0, 17, 9, 5);                                            // 앞다리
-    f.Box(0, 32, 0, 16, 17, 20, Wd(6), Wd(5), Wd(4));                            // 상판
+    f.Box(0, 32, 0, 16, 17, 20, P(KHAKI, 7), P(KHAKI, 5), P(KHAKI, 4));          // 아이보리 상판
     f.Box(4, 20, 1, 9, 20, 22, P(KHAKI, 6), P(KHAKI, 5), P(KHAKI, 4));           // 모니터 받침
     f.Box(5, 19, 2, 9, 22, 34, P(KHAKI, 7), P(KHAKI, 6), P(KHAKI, 5), (face, a, b) => {  // 레트로 모니터, 화면은 앞(왼쪽 앞면)
       if (face != 1) return null;
@@ -184,7 +189,8 @@ public class IsoFurn {
   // 책장: 바닥 0.7칸(u) x 2칸(v), 뒤(u = 0)가 왼쪽 뒷벽, 앞은 오른쪽 앞면
   public static void Bookshelf(string path) {
     var f = new IsoFurn(11, 32, 46);
-    Color[] books = { P(PINK, 5), P(YELLOW, 5), P(BLUE, 4), P(GREEN, 4), P(PURPLE, 4), P(TEAL, 4), P(ORANGE, 5) };
+    Color[] books = { P(PINK, 4), P(YELLOW, 6), P(BLUE, 4), P(GREEN, 5), P(PURPLE, 4), P(TEAL, 4), P(BLUE, 2) };
+    Color inside = P(WOOD, 2);                                                   // 책장 안쪽 (진한 복숭아색)
     f.Box(0, 11, 0, 32, 0, 36, Wd(6), Wd(4), Wd(5), (face, a, b) => {
       if (face != 2) return null;
       if (a < 2 || a > 30 || b < 2 || b > 34) return null;                     // 바깥 틀
@@ -193,8 +199,8 @@ public class IsoFurn {
       int col = (int)Math.Floor((a - 2) / 2.5), shelf = b < 12 ? 0 : b < 24 ? 1 : 2;
       int k = (col * 3 + shelf * 5) % 9;
       double bh = 6 + (k % 3);                                                 // 책 높이
-      if (k >= books.Length || sb > bh + 0.5) return P(ORANGE, 0);             // 빈 곳 = 어두운 안쪽
-      if ((a - 2) % 2.5 < 0.5) return P(ORANGE, 0);                            // 책 사이 틈
+      if (k >= books.Length || sb > bh + 0.5) return inside;                   // 빈 곳 = 안쪽
+      if ((a - 2) % 2.5 < 0.5) return inside;                                  // 책 사이 틈
       return books[k];
     });
     f.Box(2, 7, 4, 9, 36, 41, P(ORANGE, 5), P(ORANGE, 4), P(ORANGE, 3), (face, a, b) => face == 0 ? (Color?)P(ORANGE, 0) : null);
@@ -209,8 +215,8 @@ public class IsoFurn {
     f.Box(1.5, 14.5, 1, 14, 0, 13, Wd(6), Wd(5), Wd(4), (face, a, b) =>
       face == 1 && ((int)b == 6) ? (Color?)Wd(3) : (face == 1 && (int)a == 6 && ((int)b == 9 || (int)b == 3)) ? (Color?)P(YELLOW, 6) : null);
     f.Box(6.5, 9.5, 6, 9, 13, 21, P(KHAKI, 7), P(KHAKI, 6), P(KHAKI, 5));        // 버섯 대
-    f.Blob(8, 7.5, 25, 9, 7, YELLOW, 6, true);                                     // 버섯 갓
-    f.Dot(5, 9, 27, P(YELLOW, 7)); f.Dot(10, 6, 28, P(YELLOW, 7)); f.Dot(9.5, 10, 25.5, P(YELLOW, 7));
+    f.Blob(8, 7.5, 25, 9, 7, PINK, 5, true);                                       // 장미색 버섯 갓
+    f.Dot(5, 9, 27, P(PINK, 7)); f.Dot(10, 6, 28, P(PINK, 7)); f.Dot(9.5, 10, 25.5, P(PINK, 7));
     f.Save(path);
   }
 

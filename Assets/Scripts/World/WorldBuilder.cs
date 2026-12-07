@@ -91,7 +91,7 @@ namespace PhotoIdle
             cam.orthographic = true;
             cam.orthographicSize = 270f / 2f / Art.PPU;
             cam.transform.position = new Vector3(0f, 0f, -10f);
-            cam.backgroundColor = new Color(0.21f, 0.16f, 0.2f); // Sprout Lands 팔레트의 진한 자두색 계열
+            cam.backgroundColor = new Color32(0xAD, 0xC9, 0xDC, 255); // CatRoomFree 의 옅은 하늘색 배경
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.allowMSAA = false;
             cam.allowHDR = false;
@@ -235,25 +235,18 @@ namespace PhotoIdle
 
         static void SetupLights(Transform root, IsoRoom room)
         {
-            // 전체 조명: 파스텔 색이 그대로 보이게 밝고 살짝 따뜻하게
+            // 전체 조명: 그림 색 그대로 (CatRoomFree 의 차분한 파스텔이 누렇게 뜨지 않게 흰빛)
             foreach (var l in Object.FindObjectsByType<Light2D>(FindObjectsSortMode.None))
             {
                 if (l.lightType == Light2D.LightType.Global)
                 {
-                    l.intensity = 0.9f;
-                    l.color = new Color(1f, 0.97f, 0.92f);
+                    l.intensity = 1f;
+                    l.color = Color.white;
                 }
             }
 
-            // 창문으로 들어오는 햇빛
-            foreach (var w in WindowsRightWall)
-                PointLight(root, room.CellToWorld(w.x + 0.5f, w.y + 1.6f), new Color(1f, 0.95f, 0.8f), 3f, 0.35f);
-            foreach (var w in WindowsLeftWall)
-                PointLight(root, room.CellToWorld(w.x + 1.6f, w.y + 0.5f), new Color(1f, 0.95f, 0.8f), 3f, 0.35f);
-            // 머리맡 버섯 스탠드
-            PointLight(root, room.CellToWorld(8f, 0f) + new Vector2(0f, 0.8f), new Color(1f, 0.82f, 0.5f), 2.2f, 0.45f);
-            // 모니터 빛
-            PointLight(root, room.CellToWorld(1.5f, 0f) + new Vector2(0f, 0.7f), new Color(0.6f, 0.9f, 1f), 1.6f, 0.35f);
+            // 머리맡 버섯 스탠드의 은은한 빛
+            PointLight(root, room.CellToWorld(8f, 0f) + new Vector2(0f, 0.8f), new Color(1f, 0.85f, 0.8f), 1.8f, 0.2f);
         }
 
         static void PointLight(Transform root, Vector2 pos, Color color, float radius, float intensity)
