@@ -59,7 +59,7 @@ namespace PhotoIdle
             _idle.TryGetValue(dir, out var s) ? s : _idle.TryGetValue(FrontDir, out s) ? s : null;
 
         /// <summary>걷기 프레임. 그 방향 걷기가 없으면 서 있는 그림.</summary>
-        public Sprite Walk(string dir, float time, float fps = 8f)
+        public Sprite Walk(string dir, float time, float fps = 12f)
         {
             if (!_walk.TryGetValue(dir, out var frames)) return Idle(dir);
             return frames[(int)(time * fps) % frames.Length];
