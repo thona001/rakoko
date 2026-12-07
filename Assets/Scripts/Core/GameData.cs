@@ -1,0 +1,61 @@
+using System;
+using System.Collections.Generic;
+
+namespace PhotoIdle
+{
+    public enum Rarity { N, R, SR, SSR }
+
+    public enum EffectType
+    {
+        CoinPerSecPercent,   // 초당 코인 +%
+        OfflineHours,        // 오프라인 보상 최대 시간 +h
+        DrawDiscountPercent, // 뽑기 비용 -%
+        TapBonusPercent      // 캐릭터 탭 보상 +%
+    }
+
+    /// <summary>사진 한 장의 정의. 실제 그림은 Resources/Photos/{id} 스프라이트로 넣으면 자동으로 표시됩니다.</summary>
+    [Serializable]
+    public class PhotoDef
+    {
+        public string id;
+        public string title;
+        public Rarity rarity;
+        public string album;
+        public EffectType effect;
+        public float baseValue;
+
+        public PhotoDef(string id, string title, Rarity rarity, string album, EffectType effect, float baseValue)
+        {
+            this.id = id;
+            this.title = title;
+            this.rarity = rarity;
+            this.album = album;
+            this.effect = effect;
+            this.baseValue = baseValue;
+        }
+    }
+
+    [Serializable]
+    public class OwnedPhoto
+    {
+        public string id;
+        public int count;
+    }
+
+    [Serializable]
+    public class SaveData
+    {
+        public double coins;
+        public int pity;            // 마지막 SSR 이후 뽑은 횟수
+        public int totalDraws;
+        public long lastSaveUtcTicks;
+        public List<OwnedPhoto> owned = new List<OwnedPhoto>();
+    }
+
+    public struct DrawResult
+    {
+        public PhotoDef def;
+        public bool isNew;
+        public int level;
+    }
+}

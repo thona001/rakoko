@@ -1,0 +1,222 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+
+namespace PhotoIdle
+{
+    /// <summary>재화, 뽑기, 보유 효과, 오프라인 보상, 저장을 담당합니다.</summary>
+    public class GameManager : MonoBehaviour
+    {
+        public static GameManager I { get; private set; }
+
+        [Header("Balance")]
+        public double baseCoinsPerSec = 2;
+        public int singleDrawCost = 100;
+        public float tenDrawMultiplier = 9f;   // 10회 뽑기 = 9회 가격
+        public int pityLimit = 50;             // N회 안에 SSR이 없으면 SSR 확정
+        public float baseOfflineHours = 8f;
+        public float tapRewardSeconds = 3f;    // 탭 1회 = 초당 코인 × N초
+
+        public SaveData Data { get; private set; }
+        public double PendingOfflineReward { get; private set; }
+        public double OfflineSeconds { get; private set; }
+
+        /// <summary>뽑기 등으로 보유 상태가 바뀌었을 때 호출됩니다. (코인 증가는 매 프레임이라 UI가 직접 읽습니다)</summary>
+        public event Action CollectionChanged;
+
+        float _saveTimer;
+        Dictionary<string, OwnedPhoto> _owned;
+
+        static string SavePath => Path.Combine(Application.persistentDataPath, "save.json");
+
+        void Awake()
+        {
+            I = this;
+            Load();
+            ComputeOfflineReward();
+        }
+
+        void Update()
+        {
+            Data.coins += CoinsPerSec * Time.deltaTime;
+
+            _saveTimer += Time.unscaledDeltaTime;
+            if (_saveTimer >= 5f) { _saveTimer = 0f; Save(); }
+        }
+
+        void OnApplicationPause(bool paused) { if (paused) Save(); }
+        void OnApplicationQuit() { Save(); }
+
+        // ───────────── 보유 효과 ─────────────
+
+        public int CountOf(string id) => _owned.TryGetValue(id, out var o) ? o.count : 0;
+        public int LevelOf(string id) => Mathf.Min(CountOf(id), PhotoCatalog.MaxLevel);
+
+        public float EffectValue(PhotoDef def, int level)
+        {
+            if (level <= 0) return 0f;
+            return def.baseValue * (1f + PhotoCatalog.LevelScale * (level - 1));
+        }
+
+        public float EffectTotal(EffectType type)
+        {
+            float sum = 0f;
+            foreach (var def in PhotoCatalog.All)
+                if (def.effect == type) sum += EffectValue(def, LevelOf(def.id));
+            return sum;
+        }
+
+        public int CompletedAlbums =>
+            PhotoCatalog.Albums.Count(a => PhotoCatalog.All.Where(p => p.album == a).All(p => CountOf(p.id) > 0));
+
+        public bool IsAlbumComplete(string album) =>
+            PhotoCatalog.All.Where(p => p.album == album).All(p => CountOf(p.id) > 0);
+
+        public float CoinPercentTotal =>
+            EffectTotal(EffectType.CoinPerSecPercent) + CompletedAlbums * PhotoCatalog.AlbumCompleteBonus;
+
+        public double CoinsPerSec => baseCoinsPerSec * (1.0 + CoinPercentTotal / 100.0);
+
+        public float OfflineHoursMax => baseOfflineHours + EffectTotal(EffectType.OfflineHours);
+
+        public float DrawDiscountPercent => Mathf.Min(EffectTotal(EffectType.DrawDiscountPercent), 50f);
+
+        public int DrawCost(int count)
+        {
+            float units = count >= 10 ? tenDrawMultiplier * (count / 10f) : count;
+            return Mathf.Max(1, Mathf.RoundToInt(singleDrawCost * units * (1f - DrawDiscountPercent / 100f)));
+        }
+
+        public double TapReward =>
+            Math.Max(1.0, CoinsPerSec * tapRewardSeconds) * (1.0 + EffectTotal(EffectType.TapBonusPercent) / 100.0);
+
+        // ───────────── 행동 ─────────────
+
+        public double Tap()
+        {
+            double r = TapReward;
+            Data.coins += r;
+            return r;
+        }
+
+        public bool CanDraw(int count) => Data.coins >= DrawCost(count);
+
+        public List<DrawResult> Draw(int count)
+        {
+            var results = new List<DrawResult>();
+            int cost = DrawCost(count);
+            if (Data.coins < cost) return results;
+            Data.coins -= cost;
+
+            for (int i = 0; i < count; i++)
+            {
+                Rarity rarity = RollRarity();
+                var pool = PhotoCatalog.OfRarity(rarity);
+                var def = pool[UnityEngine.Random.Range(0, pool.Count)];
+
+                bool isNew = CountOf(def.id) == 0;
+                AddPhoto(def.id);
+                results.Add(new DrawResult { def = def, isNew = isNew, level = LevelOf(def.id) });
+            }
+
+            Save();
+            CollectionChanged?.Invoke();
+            return results;
+        }
+
+        Rarity RollRarity()
+        {
+            Data.totalDraws++;
+            Data.pity++;
+
+            Rarity r;
+            if (Data.pity >= pityLimit)
+            {
+                r = Rarity.SSR;
+            }
+            else
+            {
+                float roll = UnityEngine.Random.value;
+                float acc = 0f;
+                r = Rarity.N;
+                for (int i = 0; i < PhotoCatalog.RarityRates.Length; i++)
+                {
+                    acc += PhotoCatalog.RarityRates[i];
+                    if (roll < acc) { r = (Rarity)i; break; }
+                }
+            }
+
+            if (r == Rarity.SSR) Data.pity = 0;
+            return r;
+        }
+
+        void AddPhoto(string id)
+        {
+            if (!_owned.TryGetValue(id, out var o))
+            {
+                o = new OwnedPhoto { id = id, count = 0 };
+                _owned[id] = o;
+                Data.owned.Add(o);
+            }
+            o.count++;
+        }
+
+        public void ClaimOfflineReward()
+        {
+            Data.coins += PendingOfflineReward;
+            PendingOfflineReward = 0;
+            OfflineSeconds = 0;
+            Save();
+        }
+
+        // ───────────── 저장 ─────────────
+
+        void ComputeOfflineReward()
+        {
+            if (Data.lastSaveUtcTicks <= 0) return;
+            double elapsed = (DateTime.UtcNow - new DateTime(Data.lastSaveUtcTicks, DateTimeKind.Utc)).TotalSeconds;
+            if (elapsed < 60) return; // 1분 미만은 무시
+            OfflineSeconds = Math.Min(elapsed, OfflineHoursMax * 3600.0);
+            PendingOfflineReward = OfflineSeconds * CoinsPerSec;
+        }
+
+        void Load()
+        {
+            Data = null;
+            try
+            {
+                if (File.Exists(SavePath))
+                    Data = JsonUtility.FromJson<SaveData>(File.ReadAllText(SavePath));
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[PhotoIdle] 저장 파일을 읽지 못해 새로 시작합니다: {e.Message}");
+            }
+
+            if (Data == null) Data = new SaveData { coins = 300 }; // 시작 코인: 바로 뽑기 체험 가능
+            if (Data.owned == null) Data.owned = new List<OwnedPhoto>();
+            Data.owned.RemoveAll(o => PhotoCatalog.Get(o.id) == null);
+            _owned = Data.owned.ToDictionary(o => o.id);
+        }
+
+        public void Save()
+        {
+            if (Data == null) return;
+            Data.lastSaveUtcTicks = DateTime.UtcNow.Ticks;
+            try { File.WriteAllText(SavePath, JsonUtility.ToJson(Data)); }
+            catch (Exception e) { Debug.LogWarning($"[PhotoIdle] 저장 실패: {e.Message}"); }
+        }
+
+        [ContextMenu("Reset Save Data")]
+        public void ResetSave()
+        {
+            Data = new SaveData { coins = 300 };
+            _owned = new Dictionary<string, OwnedPhoto>();
+            PendingOfflineReward = 0;
+            Save();
+            CollectionChanged?.Invoke();
+        }
+    }
+}
