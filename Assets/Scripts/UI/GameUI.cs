@@ -151,7 +151,7 @@ namespace PhotoIdle
             Place(_cpsText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(32, -92), new Vector2(450, 36));
 
             // 우상단: 설정 버튼 (톱니)
-            var settingsBtn = AddButton(_hudLayer, "", 1, ToggleSettings, out _, icon: "gear");
+            var settingsBtn = AddButton(_hudLayer, "", 1, ToggleSettings, out _, icon: "gear", sfx: null); // 소리는 ToggleSettings 가 냅니다
             settingsBtn.name = "Button_Settings";
             Place((RectTransform)settingsBtn.transform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-28, -28), new Vector2(92, 96));
 
@@ -174,9 +174,9 @@ namespace PhotoIdle
             UISkin.Icon(clockPanel, "clock", new Vector2(0, 1), new Vector2(10, -14));
 
             // 하단 버튼
-            var gachaBtn = AddButton(_hudLayer, "사진 뽑기", 40, () => OpenPanel(_gachaPanel), out _, icon: "camera");
+            var gachaBtn = AddButton(_hudLayer, "사진 뽑기", 40, () => OpenPanel(_gachaPanel), out _, icon: "camera", sfx: Sfx.Open);
             Place((RectTransform)gachaBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-190, 32), new Vector2(340, 116));
-            var albumBtn = AddButton(_hudLayer, "앨범", 40, () => OpenPanel(_albumPanel), out _, icon: "book");
+            var albumBtn = AddButton(_hudLayer, "앨범", 40, () => OpenPanel(_albumPanel), out _, icon: "book", sfx: Sfx.Book);
             Place((RectTransform)albumBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(190, 32), new Vector2(340, 116));
 
             var tip = AddText(_hudLayer, "Tip", "캐릭터를 눌러보세요!", 26, TextAnchor.LowerLeft, new Color(TextDark.r, TextDark.g, TextDark.b, 0.8f));
@@ -265,10 +265,10 @@ namespace PhotoIdle
             Inset(_offlineText.rectTransform, 40, 140, 40, 160);
             var claim = AddButton(win, "받기", 38, () =>
             {
-                AudioManager.Play(Sfx.Coin);
+                AudioManager.Play(Sfx.Coins);
                 GM.ClaimOfflineReward();
                 _offlinePopup.SetActive(false);
-            }, out _, peach: true);
+            }, out _, peach: true, sfx: null);
             Place((RectTransform)claim.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 36), new Vector2(320, 112));
         }
 
@@ -289,7 +289,7 @@ namespace PhotoIdle
                 {
                     audio?.SetSfxVolume(v);
                     if (audio != null && audio.SfxMuted && v > 0f) audio.SetSfxMuted(false);
-                    if (Time.unscaledTime - _lastSfxPreview > 0.15f) { _lastSfxPreview = Time.unscaledTime; AudioManager.Play(Sfx.Click); } // 들어보기
+                    if (Time.unscaledTime - _lastSfxPreview > 0.15f) { _lastSfxPreview = Time.unscaledTime; AudioManager.Play(Sfx.Tick); } // 들어보기
                     RefreshSettings();
                 },
                 () => { audio?.SetSfxMuted(!audio.SfxMuted); RefreshSettings(); });
@@ -319,7 +319,7 @@ namespace PhotoIdle
             row.value = AddText(dimPart, "Value", "", 30, TextAnchor.MiddleRight, TextSoft);
             Place(row.value.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(392, 0), new Vector2(100, 50));
 
-            var mute = AddButton(rt, "", 1, onMute, out _, icon: "sound");
+            var mute = AddButton(rt, "", 1, onMute, out _, icon: "sound", sfx: Sfx.Toggle);
             mute.name = "Button_Mute";
             Place((RectTransform)mute.transform, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-34, 4), new Vector2(92, 96));
             foreach (var img in mute.GetComponentsInChildren<Image>())
@@ -393,6 +393,7 @@ namespace PhotoIdle
         {
             bool open = !_settingsPanel.activeSelf;
             _settingsPanel.SetActive(open);
+            AudioManager.Play(open ? Sfx.Open : Sfx.Close);
             if (open) RefreshSettings();
         }
 
@@ -411,7 +412,6 @@ namespace PhotoIdle
         {
             if (EscapePressed())
             {
-                AudioManager.Play(Sfx.Click);
                 ToggleSettings();
             }
 
@@ -502,7 +502,7 @@ namespace PhotoIdle
         void DoDraw(int count)
         {
             if (_revealCo != null) return;
-            if (!GM.CanDraw(count)) { _gachaInfo.text = "코인이 부족해요!"; return; }
+            if (!GM.CanDraw(count)) { AudioManager.Play(Sfx.Error); _gachaInfo.text = "코인이 부족해요!"; return; }
             var results = GM.Draw(count);
             _revealCo = StartCoroutine(Reveal(results));
         }
@@ -743,7 +743,7 @@ namespace PhotoIdle
             if (showClose)
             {
                 // 닫기: 오른쪽 위 모서리에 걸친 작은 X 버튼
-                var close = AddButton(window, "", 1, () => dim.gameObject.SetActive(false), out _, icon: "close");
+                var close = AddButton(window, "", 1, () => dim.gameObject.SetActive(false), out _, icon: "close", sfx: Sfx.Close);
                 close.name = "Button_Close";
                 Place((RectTransform)close.transform, new Vector2(1, 1), new Vector2(0.5f, 0.5f), new Vector2(-12, -12), new Vector2(92, 96));
             }
@@ -807,7 +807,7 @@ namespace PhotoIdle
         /// icon 이 있으면 글자 왼쪽에 (글자가 없으면 가운데에) 그립니다.
         /// </summary>
         static Button AddButton(Transform parent, string label, int fontSize, UnityAction onClick, out Text labelText,
-                                string icon = null, bool peach = false)
+                                string icon = null, bool peach = false, Sfx? sfx = Sfx.Click)
         {
             string skin = peach ? "button_peach" : "button";
             var rt = NewRect("Button_" + label, parent);
@@ -820,7 +820,7 @@ namespace PhotoIdle
                 pressedSprite = UISkin.Get(skin + "_pressed"),
                 disabledSprite = UISkin.Get("button_disabled"),
             };
-            btn.onClick.AddListener(() => AudioManager.Play(Sfx.Click));
+            if (sfx.HasValue) btn.onClick.AddListener(() => AudioManager.Play(sfx.Value));
             btn.onClick.AddListener(onClick);
 
             // 버튼 윗면 (아래 턱 3픽셀 = 12단위를 뺀 곳)

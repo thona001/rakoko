@@ -3,10 +3,13 @@ using UnityEngine;
 
 namespace PhotoIdle
 {
-    public enum Sfx { Click, Coin, Reveal, Rare }
+    /// <summary>효과음 종류. 이름이 Resources/Audio/sfx_{소문자 이름}.wav 와 맞아야 합니다.</summary>
+    public enum Sfx { Click, Open, Close, Book, Toggle, Tick, Coin, Coins, Reveal, Rare, Error }
 
     /// <summary>
-    /// 배경음악과 효과음. 소리 파일 없이 시작할 때 코드로 합성합니다 (잔잔한 로파이 칩튠 + 짧은 효과음).
+    /// 배경음악과 효과음.
+    /// 효과음: Kenney 사운드 팩(CC0)에서 골라 다듬은 Resources/Audio/*.wav (Editor/SoundTrimmer.cs).
+    /// 배경음악: 시작할 때 코드로 합성하는 잔잔한 로파이 칩튠 루프.
     /// 음량과 음소거는 PlayerPrefs 에 저장됩니다.
     /// </summary>
     public class AudioManager : MonoBehaviour
@@ -46,7 +49,13 @@ namespace PhotoIdle
             _sfx = gameObject.AddComponent<AudioSource>();
             _sfx.playOnAwake = false;
 
-            _clips = new[] { MakeClick(), MakeCoin(), MakeReveal(), MakeRare() };
+            var kinds = (Sfx[])Enum.GetValues(typeof(Sfx));
+            _clips = new AudioClip[kinds.Length];
+            foreach (var k in kinds)
+            {
+                _clips[(int)k] = Resources.Load<AudioClip>("Audio/sfx_" + k.ToString().ToLowerInvariant());
+                if (_clips[(int)k] == null) Debug.LogWarning($"[PhotoIdle] 효과음 Resources/Audio/sfx_{k.ToString().ToLowerInvariant()}.wav 이 없습니다.");
+            }
             _bgm.clip = MakeBgm();
             Apply();
             _bgm.Play();
@@ -73,7 +82,8 @@ namespace PhotoIdle
         {
             var a = I;
             if (a == null || a.SfxMuted || a.SfxVolume <= 0f) return;
-            a._sfx.PlayOneShot(a._clips[(int)s], volume);
+            var clip = a._clips[(int)s];
+            if (clip != null) a._sfx.PlayOneShot(clip, volume);
         }
 
         // ───────── 합성 도구 ─────────
@@ -231,69 +241,6 @@ namespace PhotoIdle
                     if (pass == 1) buf[i] = (float)Math.Tanh(lp * 1.2f);
                 }
             return ToClip("bgm_room", buf);
-        }
-
-        // ───────── 효과음 ─────────
-
-        static AudioClip MakeClick()
-        {
-            var buf = new float[Mathf.RoundToInt(0.09f * Rate)];
-            double phase = 0;
-            for (int i = 0; i < buf.Length; i++)
-            {
-                float t = (float)i / Rate;
-                phase += 2 * Math.PI * Mathf.Lerp(1100f, 620f, t / 0.09f) / Rate;
-                buf[i] = (float)Math.Sin(phase) * 0.5f * Mathf.Min(1f, t / 0.002f) * Mathf.Exp(-t / 0.025f);
-            }
-            Noise(buf, 0f, 0.015f, 0.15f, 0.004f, 0.6f, 3, false);
-            return ToClip("sfx_click", buf);
-        }
-
-        static AudioClip MakeCoin()
-        {
-            var buf = new float[Mathf.RoundToInt(0.4f * Rate)];
-            Note(buf, 0f, 0.06f, Midi(83), 0.35f, 1, 0.2f, false);   // B5
-            Note(buf, 0.06f, 0.22f, Midi(88), 0.35f, 1, 0.12f, false); // E6
-            return ToClip("sfx_coin", buf);
-        }
-
-        static AudioClip MakeReveal()
-        {
-            var buf = new float[Mathf.RoundToInt(0.35f * Rate)];
-            // 휙: 점점 밝아지는 잡음
-            var rng = new System.Random(11);
-            float lp = 0f;
-            for (int i = 0; i < Mathf.RoundToInt(0.16f * Rate); i++)
-            {
-                float t = (float)i / Rate, k = t / 0.16f;
-                lp += ((float)(rng.NextDouble() * 2 - 1) - lp) * Mathf.Lerp(0.05f, 0.5f, k);
-                buf[i] += lp * 0.5f * Mathf.Sin(k * Mathf.PI);
-            }
-            Note(buf, 0.12f, 0.12f, Midi(96), 0.18f, 0, 0.08f, false);  // 반짝 (C7)
-            Note(buf, 0.15f, 0.12f, Midi(103), 0.1f, 0, 0.06f, false);  // G7
-            return ToClip("sfx_reveal", buf);
-        }
-
-        static AudioClip MakeRare()
-        {
-            var buf = new float[Mathf.RoundToInt(1.4f * Rate)];
-            int[] arp = { 84, 88, 91, 96, 100 }; // C6 E6 G6 C7 E7
-            for (int i = 0; i < arp.Length; i++) Glock(buf, i * 0.075f, Midi(arp[i]), 0.22f);
-            foreach (int n in new[] { 84, 88, 91, 96 }) Glock(buf, 0.42f, Midi(n), 0.16f);
-            return ToClip("sfx_rare", buf);
-        }
-
-        /// <summary>글로켄슈필: 사인 + 2.76배·5.4배 배음</summary>
-        static void Glock(float[] buf, float start, float freq, float amp)
-        {
-            int s0 = Mathf.RoundToInt(start * Rate);
-            for (int i = 0; s0 + i < buf.Length; i++)
-            {
-                float t = (float)i / Rate;
-                float w = 2f * Mathf.PI * freq * t;
-                float v = Mathf.Sin(w) * Mathf.Exp(-t / 0.5f) + 0.35f * Mathf.Sin(w * 2.76f) * Mathf.Exp(-t / 0.12f) + 0.15f * Mathf.Sin(w * 5.4f) * Mathf.Exp(-t / 0.05f);
-                buf[s0 + i] += v * amp * Mathf.Min(1f, t / 0.002f);
-            }
         }
     }
 }
