@@ -223,7 +223,7 @@ namespace PhotoIdle
 
             // PixelLab 주인공 그림이 있으면 8방향, 없으면 임시 도트
             var set = HeroSpriteSet.Load();
-            sr.sprite = set != null ? set.Idle("south") : PixelSprites.Hero;
+            sr.sprite = set != null ? set.Idle(HeroSpriteSet.FrontDir) : PixelSprites.Hero;
             float h = set != null ? set.Height * 0.8f : 1f;
 
             var col = hero.AddComponent<BoxCollider2D>();

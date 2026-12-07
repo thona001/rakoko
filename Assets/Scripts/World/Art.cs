@@ -17,9 +17,9 @@ namespace PhotoIdle
         static void ResetCache() => Cache.Clear();
 
         /// <summary>피벗을 픽셀 좌표(왼쪽 아래 기준)로 지정해 불러옵니다. 그림이 없으면 null.</summary>
-        public static Sprite Load(string name, Vector2 pivotPx)
+        public static Sprite Load(string name, Vector2 pivotPx, int ppu = PPU)
         {
-            string key = $"{name}@{pivotPx.x},{pivotPx.y}";
+            string key = $"{name}@{pivotPx.x},{pivotPx.y}/{ppu}";
             if (Cache.TryGetValue(key, out var s)) return s;
 
             var tex = Resources.Load<Texture2D>("Art/" + name);
@@ -30,7 +30,7 @@ namespace PhotoIdle
             }
             tex.filterMode = FilterMode.Point;
             s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
-                new Vector2(pivotPx.x / tex.width, pivotPx.y / tex.height), PPU, 0, SpriteMeshType.FullRect);
+                new Vector2(pivotPx.x / tex.width, pivotPx.y / tex.height), ppu, 0, SpriteMeshType.FullRect);
             s.name = name;
             Cache[key] = s;
             return s;

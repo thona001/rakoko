@@ -24,6 +24,12 @@ namespace PhotoIdle
             new Vector2Int(1, 1), new Vector2Int(-1, -1), new Vector2Int(1, -1), new Vector2Int(-1, 1),
         };
 
+        /// <summary>
+        /// true 면 칸의 두 축으로만 움직입니다. 화면에서는 항상 대각선(남동·남서·북동·북서)이라
+        /// 걷기 애니메이션이 4방향만 있어도 됩니다.
+        /// </summary>
+        public bool axisMovesOnly = true;
+
         public void Init(int w, int h, Vector2 origin)
         {
             width = w;
@@ -85,8 +91,9 @@ namespace PhotoIdle
             {
                 var cur = queue.Dequeue();
                 if (cur == to) break;
-                foreach (var d in Dirs)
+                for (int i = 0; i < (axisMovesOnly ? 4 : Dirs.Length); i++)
                 {
+                    var d = Dirs[i];
                     var n = cur + d;
                     if (prev.ContainsKey(n) || !IsWalkable(n)) continue;
                     if (d.x != 0 && d.y != 0 &&

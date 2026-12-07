@@ -33,7 +33,7 @@ namespace PhotoIdle
         bool _busyReacting;
         bool _walking;
         float _walkTime;
-        string _dir = "south";
+        string _dir = HeroSpriteSet.FrontDir;
 
         void Start()
         {
@@ -100,7 +100,7 @@ namespace PhotoIdle
 
         IEnumerator Talk()
         {
-            if (sprites != null) _dir = "south"; // 말할 때는 화면 쪽을 봅니다
+            if (sprites != null) _dir = HeroSpriteSet.FrontDir; // 말할 때는 화면 쪽을 봅니다
             GameUI.I?.ShowBubble(transform, IdleLines[Random.Range(0, IdleLines.Length)], 2.2f);
             yield return new WaitForSeconds(2.4f);
         }
@@ -148,7 +148,7 @@ namespace PhotoIdle
             _busyReacting = true;
             StopCoroutine(_brain);
             _walking = false;
-            if (sprites != null) _dir = "south";
+            if (sprites != null) _dir = HeroSpriteSet.FrontDir;
             body.color = Color.white;
             visual.localScale = new Vector3(Mathf.Sign(visual.localScale.x), 1f, 1f);
             GameUI.I?.ShowBubble(transform, TapLines[Random.Range(0, TapLines.Length)], 1.2f);

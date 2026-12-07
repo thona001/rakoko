@@ -16,28 +16,37 @@ namespace PhotoIdle
         readonly Dictionary<string, Sprite> _idle = new Dictionary<string, Sprite>();
         readonly Dictionary<string, Sprite[]> _walk = new Dictionary<string, Sprite[]>();
 
+        /// <summary>
+        /// 주인공 그림의 1유닛당 픽셀 수. 64면 방(32)보다 2배 촘촘하게, 즉 절반 크기로 그려서
+        /// 큰 원본 도트의 얼굴 디테일을 그대로 살립니다.
+        /// </summary>
+        public const int HeroPPU = 64;
+
+        /// <summary>말하거나 반응할 때 바라보는 방향 (원본 그림의 방향).</summary>
+        public const string FrontDir = "south-west";
+
         public float Height { get; private set; } // 그림 높이 (유닛)
 
         /// <summary>그림이 하나도 없으면 null (임시 도트를 씁니다).</summary>
         public static HeroSpriteSet Load(string folder = "Hero")
         {
-            var south = Resources.Load<Texture2D>($"Art/{folder}/south");
-            if (south == null) return null;
+            var front = Resources.Load<Texture2D>($"Art/{folder}/{FrontDir}");
+            if (front == null) return null;
 
-            // 모든 프레임이 같은 발 위치를 쓰도록 정면 그림의 가장 아래 불투명 줄을 기준으로 합니다
-            var pivot = new Vector2(south.width / 2f, LowestOpaqueRow(south) + 1);
-            var set = new HeroSpriteSet { Height = south.height / (float)Art.PPU };
+            // 모든 프레임이 같은 발 위치를 쓰도록 원본 그림의 가장 아래 불투명 줄을 기준으로 합니다
+            var pivot = new Vector2(front.width / 2f, LowestOpaqueRow(front) + 2);
+            var set = new HeroSpriteSet { Height = (front.height - LowestOpaqueRow(front)) / (float)HeroPPU };
 
             foreach (var d in Dirs)
             {
-                var idle = Art.Load($"{folder}/{d}", pivot);
-                if (idle != null) set._idle[d] = idle;
+                if (Resources.Load<Texture2D>($"Art/{folder}/{d}") != null)
+                    set._idle[d] = Art.Load($"{folder}/{d}", pivot, HeroPPU);
 
                 var frames = new List<Sprite>();
                 for (int i = 0; ; i++)
                 {
                     if (Resources.Load<Texture2D>($"Art/{folder}/walk_{d}_{i}") == null) break;
-                    frames.Add(Art.Load($"{folder}/walk_{d}_{i}", pivot));
+                    frames.Add(Art.Load($"{folder}/walk_{d}_{i}", pivot, HeroPPU));
                 }
                 if (frames.Count > 0) set._walk[d] = frames.ToArray();
             }
@@ -45,7 +54,7 @@ namespace PhotoIdle
         }
 
         public Sprite Idle(string dir) =>
-            _idle.TryGetValue(dir, out var s) ? s : _idle.TryGetValue("south", out s) ? s : null;
+            _idle.TryGetValue(dir, out var s) ? s : _idle.TryGetValue(FrontDir, out s) ? s : null;
 
         /// <summary>걷기 프레임. 그 방향 걷기가 없으면 서 있는 그림.</summary>
         public Sprite Walk(string dir, float time, float fps = 10f)
