@@ -20,6 +20,9 @@ namespace PhotoIdle
         /// <summary>8방향 그림. null 이면 임시 도트를 좌우 반전으로 씁니다.</summary>
         public HeroSpriteSet sprites;
 
+        /// <summary>졸릴 때 가서 자는 침대. null 이면 제자리에서 졸기.</summary>
+        public Bed bed;
+
         static readonly string[] IdleLines =
         {
             "오늘 뭐 하지~", "방송 각 나왔다!", "배고파…", "조금만 쉬자", "흥얼흥얼~", "다들 보고 있어?"
@@ -37,6 +40,7 @@ namespace PhotoIdle
         float _breathTime;
         float _breathRate = 1f; // 졸 때는 숨을 천천히
         bool _dozing;           // 조는 동안은 눈을 계속 감음
+        bool _sleeping;         // 침대에 누워 있음
 
         // 눈 깜빡임: 간격·감는 시간·연속 횟수를 매번 랜덤으로 정합니다
         float _nextBlink = 1.5f;   // 다음 깜빡임 시작 시각
@@ -75,6 +79,16 @@ namespace PhotoIdle
             // 아래에 있을수록 앞에 그려지도록 (아이소메트릭 정렬의 기본)
             if (body == null) return;
             body.sortingOrder = IsoRoom.SortOrder(transform.position.y);
+
+            if (_sleeping && bed != null)
+            {
+                // 침대 그림과 이불 덮개 사이에 머리를 그립니다
+                _breathTime += Time.deltaTime * _breathRate;
+                body.sortingOrder = bed.sortingOrder + 1;
+                var head = sprites?.Sleeping(_breathTime);
+                if (head != null) body.sprite = head;
+                return;
+            }
 
             if (sprites != null)
             {
@@ -146,6 +160,12 @@ namespace PhotoIdle
 
         IEnumerator Doze()
         {
+            if (bed != null && sprites != null && sprites.Sleeping(0f) != null)
+            {
+                yield return SleepInBed();
+                yield break;
+            }
+
             Color baseColor = body.color;
             body.color = new Color(0.8f, 0.8f, 0.95f);
             _breathRate = 0.5f;
@@ -155,6 +175,41 @@ namespace PhotoIdle
             _breathRate = 1f;
             _dozing = false;
             body.color = baseColor;
+        }
+
+        /// <summary>침대 옆까지 걸어가서 누워 잡니다. 누르면 깨어나서 침대 옆에 섭니다.</summary>
+        IEnumerator SleepInBed()
+        {
+            GameUI.I?.ShowBubble(transform, "졸려…", 1.2f);
+            yield return WalkTo(bed.sideCell);
+            if (room.WorldToCell(transform.position) != bed.sideCell) yield break; // 길이 막혀 못 감
+
+            _sleeping = true;
+            _dozing = true;
+            _breathRate = 0.5f;
+            transform.position = bed.headPos;
+            bed.SetOccupied(true);
+
+            float until = Time.time + Random.Range(10f, 16f);
+            while (Time.time < until)
+            {
+                GameUI.I?.ShowBubble(transform, "Zzz…", 2.6f);
+                yield return new WaitForSeconds(3.2f);
+            }
+            WakeUp();
+            GameUI.I?.ShowBubble(transform, "잘 잤다~", 1.4f);
+            yield return new WaitForSeconds(1.2f);
+        }
+
+        void WakeUp()
+        {
+            if (!_sleeping) return;
+            _sleeping = false;
+            _dozing = false;
+            _breathRate = 1f;
+            bed.SetOccupied(false);
+            transform.position = room.CellToWorld(bed.sideCell);
+            _dir = HeroSpriteSet.FrontDir;
         }
 
         void Face(Vector2 delta)
@@ -182,6 +237,7 @@ namespace PhotoIdle
         {
             _busyReacting = true;
             StopCoroutine(_brain);
+            WakeUp(); // 자다가 눌렸으면 침대에서 나옵니다
             _walking = false;
             if (sprites != null) _dir = HeroSpriteSet.FrontDir;
             body.color = Color.white;

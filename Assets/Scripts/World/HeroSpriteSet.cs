@@ -56,8 +56,34 @@ namespace PhotoIdle
                 var closed = LoadFrames(folder, $"idle_blink_{d}", pivot);
                 if (closed.Length == breath.Length && closed.Length > 0) set._breathClosed[d] = closed;
             }
+            set.MakeSleepFrames();
             return set;
         }
+
+        // ─── 침대에서 잘 때: 눈 감은 숨쉬기 프레임의 머리 부분만 잘라 씁니다 (몸은 이불 아래) ───
+        // 원본(80x100, south-west)에서 위 59줄 (턱 바로 아래까지), 턱 = (39, 위에서 55줄)
+        const int SleepCropRows = 59;
+        const float SleepChinX = 39f, SleepChinRowFromTop = 55f;
+        Sprite[] _sleep;
+
+        void MakeSleepFrames()
+        {
+            if (!_breathClosed.TryGetValue(FrontDir, out var src) && !_breath.TryGetValue(FrontDir, out src)) return;
+            _sleep = new Sprite[src.Length];
+            for (int i = 0; i < src.Length; i++)
+            {
+                var tex = src[i].texture;
+                int rows = Mathf.Min(SleepCropRows, tex.height);
+                var rect = new Rect(0, tex.height - rows, tex.width, rows);
+                var pivot = new Vector2(SleepChinX / tex.width, (rows - SleepChinRowFromTop - 0.5f) / rows);
+                _sleep[i] = Sprite.Create(tex, rect, pivot, HeroPPU, 0, SpriteMeshType.FullRect);
+                _sleep[i].name = "sleep_" + i;
+            }
+        }
+
+        /// <summary>침대에 누운 머리 (피벗 = 턱). 없으면 null.</summary>
+        public Sprite Sleeping(float time, float fps = 2f) =>
+            _sleep == null || _sleep.Length == 0 ? null : _sleep[(int)(time * fps) % _sleep.Length];
 
         /// <summary>{folder}/{prefix}_0, _1, ... 를 없는 번호가 나올 때까지 읽습니다.</summary>
         static Sprite[] LoadFrames(string folder, string prefix, Vector2 pivot)

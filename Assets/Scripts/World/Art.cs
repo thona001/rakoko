@@ -48,6 +48,27 @@ namespace PhotoIdle
         }
 
         /// <summary>
+        /// 여러 칸짜리 가구용: 가장 아래 불투명 줄의 가운데(= 바닥 마름모의 앞쪽 꼭짓점)를 피벗으로 삼습니다.
+        /// pivotPx 는 왼쪽 아래 기준 픽셀 좌표.
+        /// </summary>
+        public static Sprite LoadBottom(string name, out Vector2 pivotPx)
+        {
+            pivotPx = Vector2.zero;
+            var tex = Resources.Load<Texture2D>("Art/" + name);
+            if (tex == null) return Load(name, Vector2.zero);
+            int row = LowestOpaqueRow(tex);
+            float sum = 0f; int n = 0;
+            if (tex.isReadable)
+            {
+                var px = tex.GetPixels32();
+                for (int x = 0; x < tex.width; x++)
+                    if (px[row * tex.width + x].a > 0) { sum += x; n++; }
+            }
+            pivotPx = new Vector2(n > 0 ? sum / n + 0.5f : tex.width / 2f, row);
+            return Load(name, pivotPx);
+        }
+
+        /// <summary>
         /// 바닥에 까는 아이소메트릭 러그를 코드로 그립니다. cellsC × cellsR 칸 크기, 피벗은 맨 위 꼭짓점 칸의 가운데.
         /// </summary>
         public enum RugStyle { Classic, Modern }
@@ -61,11 +82,11 @@ namespace PhotoIdle
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
             var px = new Color32[w * h];
             bool modern = style == RugStyle.Modern;
-            // Classic: 붉은 페르시안 러그 / Modern: 연보라·회색 단색 러그 (방 이불과 어울리게)
-            var border = modern ? new Color32(236, 232, 242, 255) : new Color32(214, 170, 92, 255);
-            var outer = modern ? new Color32(176, 168, 206, 255) : new Color32(122, 30, 26, 255);
-            var inner = modern ? new Color32(196, 189, 222, 255) : new Color32(158, 44, 34, 255);
-            var motif = modern ? new Color32(214, 208, 234, 255) : new Color32(226, 176, 98, 255);
+            // Classic: 붉은 페르시안 러그 / Modern: 민트색 러그 (Sprout Lands 팔레트의 청록 계열)
+            var border = modern ? new Color32(0xD6, 0xF1, 0xCD, 255) : new Color32(214, 170, 92, 255);
+            var outer = modern ? new Color32(0x7B, 0xA6, 0xB4, 255) : new Color32(122, 30, 26, 255);
+            var inner = modern ? new Color32(0x9B, 0xD4, 0xC3, 255) : new Color32(158, 44, 34, 255);
+            var motif = modern ? new Color32(0xB1, 0xE0, 0xBE, 255) : new Color32(226, 176, 98, 255);
 
             // 각 픽셀을 칸 좌표 (u, v) ∈ [0, cellsC] × [0, cellsR] 로 되돌려 무늬를 정합니다
             for (int y = 0; y < h; y++)
@@ -86,9 +107,7 @@ namespace PhotoIdle
                     {
                         float du = Mathf.Abs(u - cellsC * 0.5f), dv = Mathf.Abs(v - cellsR * 0.5f);
                         float d = du + dv;
-                        c = modern
-                            ? ((edge > 0.62f && edge < 0.72f) ? motif : inner)  // 안쪽에 얇은 줄 하나
-                            : (d > 0.55f && d < 0.7f) || d < 0.18f ? motif : inner;
+                        c = (d > 0.55f && d < 0.7f) || d < 0.18f ? motif : inner; // 가운데 마름모 무늬
                     }
                     px[y * w + x] = c;
                 }

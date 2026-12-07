@@ -40,6 +40,9 @@ namespace PhotoIdle
 
         RectTransform _bubbleLayer, _hudLayer, _popupLayer;
         Text _coinText, _cpsText, _pityText;
+        Text _clockText, _dateText;
+
+        static readonly string[] DayNames = { "일", "월", "화", "수", "목", "금", "토" };
 
         GameObject _gachaPanel, _albumPanel, _offlinePopup;
         Button _draw1Btn, _draw10Btn;
@@ -139,6 +142,15 @@ namespace PhotoIdle
             AddFramedImage(pityPanel, PanelColor);
             _pityText = AddText(pityPanel, "Pity", "", 30, TextAnchor.MiddleCenter, TextLight);
 
+            // 상단 가운데: 시계 (기기의 현재 시각)
+            var clockPanel = NewRect("ClockPanel", _hudLayer);
+            Place(clockPanel, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -24), new Vector2(340, 120));
+            AddFramedImage(clockPanel, PanelColor);
+            _clockText = AddText(clockPanel, "Time", "", 50, TextAnchor.UpperCenter, FrameColor);
+            Inset(_clockText.rectTransform, 10, 10, 10, 0);
+            _dateText = AddText(clockPanel, "Date", "", 26, TextAnchor.LowerCenter, TextLight);
+            Inset(_dateText.rectTransform, 10, 0, 10, 14);
+
             // 하단 버튼
             var gachaBtn = AddButton(_hudLayer, "사진 뽑기", 40, () => OpenPanel(_gachaPanel), out _);
             Place((RectTransform)gachaBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-190, 36), new Vector2(340, 110));
@@ -230,7 +242,17 @@ namespace PhotoIdle
             {
                 _refreshTimer = 0.1f;
                 RefreshHud();
+                RefreshClock();
             }
+        }
+
+        void RefreshClock()
+        {
+            var now = System.DateTime.Now;
+            int h12 = now.Hour % 12 == 0 ? 12 : now.Hour % 12;
+            string colon = now.Second % 2 == 0 ? ":" : "<color=#00000000>:</color>"; // 1초마다 깜빡이는 쌍점
+            _clockText.text = $"{(now.Hour < 12 ? "오전" : "오후")} {h12}{colon}{now.Minute:00}";
+            _dateText.text = $"{now.Month}월 {now.Day}일 {DayNames[(int)now.DayOfWeek]}요일";
         }
 
         void RefreshHud()
