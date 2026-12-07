@@ -26,6 +26,8 @@ namespace PhotoIdle
             { "button_peach_pressed", new Vector4(3, 3, 3, 5) },
             { "bubble",               new Vector4(3, 3, 3, 3) },
             { "slot",                 new Vector4(3, 3, 3, 3) },
+            { "slider_track",         new Vector4(3, 3, 3, 3) },
+            { "slider_fill",          new Vector4(3, 3, 3, 3) },
         };
 
         static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();

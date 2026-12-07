@@ -229,6 +229,7 @@ namespace PhotoIdle
         {
             if (GameManager.I == null) return;
             double reward = GameManager.I.Tap();
+            AudioManager.Play(Sfx.Coin, 0.7f);
             GameUI.I?.ShowFloatingText(transform.position + Vector3.up * HeadHeight, "+" + GameUI.FormatNum(reward));
             if (!_busyReacting) StartCoroutine(React());
         }

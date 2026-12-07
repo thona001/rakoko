@@ -146,6 +146,48 @@ public static class UiArt {
     for (int i = 0; i < 8; i++) { Px(g, 4 + i, 4 + i, Cream); Px(g, 5 + i, 4 + i, Cream); Px(g, 11 - i, 4 + i, Cream); Px(g, 12 - i, 4 + i, Cream); }
     Ring(g, NavyD); Save(g, path);
   }
+  // 설정 버튼 톱니 (파랑 버튼 위에 그리는 크림색, 스티커 테두리 없음)
+  public static void Gear(string path) {
+    var g = NewIcon();
+    for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) {
+      double dx = x + 0.5 - 8, dy = y + 0.5 - 8, r = Math.Sqrt(dx * dx + dy * dy);
+      double a = Math.Atan2(dy, dx) / (2 * Math.PI) * 8;           // 톱니 8개
+      bool tooth = Math.Abs(a - Math.Round(a)) < 0.22;
+      if (r <= 2.2) continue;                                      // 가운데 구멍
+      if (r <= 4.9 || (tooth && r <= 6.6)) g[x, y] = Cream;
+    }
+    Ring(g, NavyD); Save(g, path);
+  }
+  // 음소거 버튼: 스피커 (+ 소리 물결 또는 X)
+  public static void Speaker(string path, bool muted) {
+    var g = NewIcon();
+    Rect(g, 2, 6, 4, 9, Cream);
+    Rect(g, 5, 5, 5, 10, Cream); Rect(g, 6, 4, 6, 11, Cream); Rect(g, 7, 3, 7, 12, Cream);
+    if (!muted) {
+      Rect(g, 9, 6, 9, 9, Cream);                                  // 작은 물결
+      Px(g, 11, 4, Cream); Rect(g, 12, 5, 12, 10, Cream); Px(g, 11, 11, Cream); // 큰 물결
+    } else {
+      for (int i = 0; i < 5; i++) { Px(g, 9 + i, 5 + i, RoseL); Px(g, 13 - i, 5 + i, RoseL); }
+    }
+    Ring(g, NavyD); Save(g, path);
+  }
+  // 설정 창 줄 머리 아이콘 (크림 판 위 스티커)
+  public static void Music(string path) {
+    var g = NewIcon();
+    Rect(g, 6, 3, 13, 4, Blue);                                    // 기둥을 잇는 막대
+    Rect(g, 6, 3, 6, 11, Blue); Rect(g, 13, 3, 13, 10, Blue);      // 기둥
+    Disc(g, 4.6, 12.2, 2.3, Blue); Disc(g, 11.6, 11.2, 2.3, Blue); // 머리
+    Px(g, 3, 11, BlueL); Px(g, 10, 10, BlueL); Rect(g, 7, 3, 12, 3, BlueL);
+    Sticker(g, NavyD, path);
+  }
+  public static void Bell(string path) {
+    var g = NewIcon();
+    Disc(g, 8, 7.5, 4.6, Peach); Rect(g, 3, 7, 12, 11, Peach); Rect(g, 2, 11, 13, 12, PeachD);
+    Rect(g, 7, 1, 8, 2, PeachD); Disc(g, 8, 13.8, 1.4, PeachDD);
+    Px(g, 5, 5, PeachL); Px(g, 5, 6, PeachL); Px(g, 6, 4, PeachL); Px(g, 4, 8, PeachL);
+    Sticker(g, PeachDD, path);
+  }
+
   public static void Heart(string path) {
     var g = NewIcon();
     string[] rows = {
@@ -187,3 +229,9 @@ New-Item -ItemType Directory -Force $ui | Out-Null
 # 아이콘
 [UiArt]::Coin("$ui\icon_coin.png"); [UiArt]::Clock("$ui\icon_clock.png"); [UiArt]::Star("$ui\icon_star.png")
 [UiArt]::Camera("$ui\icon_camera.png"); [UiArt]::Book("$ui\icon_book.png"); [UiArt]::Close("$ui\icon_close.png"); [UiArt]::Heart("$ui\icon_heart.png")
+[UiArt]::Gear("$ui\icon_gear.png"); [UiArt]::Speaker("$ui\icon_sound.png", $false); [UiArt]::Speaker("$ui\icon_mute.png", $true)
+[UiArt]::Music("$ui\icon_music.png"); [UiArt]::Bell("$ui\icon_bell.png")
+# 조절바: 파인 홈(track), 채워진 부분(fill), 손잡이(knob)
+[UiArt]::Panel("$ui\slider_track.png", 12, 10, [UiArt]::Beige3, [UiArt]::Beige, [UiArt]::Beige2, [UiArt]::Beige, [UiArt]::Beige, 0, 0)
+[UiArt]::Panel("$ui\slider_fill.png", 12, 10, [UiArt]::Navy, [UiArt]::Blue, [UiArt]::BlueL, [UiArt]::Blue, [UiArt]::Blue, 0, 0)
+[UiArt]::Panel("$ui\slider_knob.png", 12, 14, [UiArt]::Navy, [UiArt]::Cream, [UiArt]::White, [UiArt]::Beige, [UiArt]::Beige2, 2, 0)

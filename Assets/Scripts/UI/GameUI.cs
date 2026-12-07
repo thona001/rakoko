@@ -6,6 +6,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.Events;
 using UnityEngine.UI;
 #if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 #endif
 
@@ -61,6 +62,12 @@ namespace PhotoIdle
         Text _offlineText;
         float _refreshTimer;
 
+        // 설정 창: 배경음악 / 효과음 줄
+        GameObject _settingsPanel;
+        class VolumeRow { public Slider slider; public Text value; public Image muteIcon; public CanvasGroup group; }
+        VolumeRow _bgmRow, _sfxRow;
+        float _lastSfxPreview;
+
         class Card
         {
             public GameObject go;
@@ -97,6 +104,7 @@ namespace PhotoIdle
             BuildGachaPanel();
             BuildAlbumPanel();
             BuildOfflinePopup();
+            BuildSettingsPanel(); // 마지막에 만들어 다른 창보다 위에 뜹니다
         }
 
         void Start()
@@ -142,9 +150,14 @@ namespace PhotoIdle
             _cpsText = AddText(coinPanel, "Cps", "", 26, TextAnchor.MiddleLeft, TextSoft);
             Place(_cpsText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(32, -92), new Vector2(450, 36));
 
-            // 우상단: 천장
+            // 우상단: 설정 버튼 (톱니)
+            var settingsBtn = AddButton(_hudLayer, "", 1, ToggleSettings, out _, icon: "gear");
+            settingsBtn.name = "Button_Settings";
+            Place((RectTransform)settingsBtn.transform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-28, -28), new Vector2(92, 96));
+
+            // 설정 버튼 왼쪽: 천장
             var pityPanel = NewRect("PityPanel", _hudLayer);
-            Place(pityPanel, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-28, -28), new Vector2(440, 96));
+            Place(pityPanel, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-136, -28), new Vector2(440, 96));
             AddPanel(pityPanel);
             UISkin.Icon(pityPanel, "star", new Vector2(0, 0.5f), new Vector2(54, 4));
             _pityText = AddText(pityPanel, "Pity", "", 30, TextAnchor.MiddleCenter, TextDark);
@@ -226,7 +239,7 @@ namespace PhotoIdle
                 var d = def;
                 var btn = card.go.AddComponent<Button>();
                 btn.targetGraphic = card.frame;
-                btn.onClick.AddListener(() => ShowDetail(d));
+                btn.onClick.AddListener(() => { AudioManager.Play(Sfx.Click); ShowDetail(d); });
                 _albumCards.Add(card);
             }
 
@@ -252,16 +265,156 @@ namespace PhotoIdle
             Inset(_offlineText.rectTransform, 40, 140, 40, 160);
             var claim = AddButton(win, "받기", 38, () =>
             {
+                AudioManager.Play(Sfx.Coin);
                 GM.ClaimOfflineReward();
                 _offlinePopup.SetActive(false);
             }, out _, peach: true);
             Place((RectTransform)claim.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 36), new Vector2(320, 112));
         }
 
+        void BuildSettingsPanel()
+        {
+            _settingsPanel = CreateModal("SettingsPanel", new Vector2(1000, 520), "설정", out var win);
+
+            var box = NewRect("Box", win);
+            Place(box, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -84), new Vector2(920, 300));
+            UISkin.Sliced(box.gameObject, "slot");
+
+            var audio = AudioManager.I;
+            _bgmRow = AddVolumeRow(box, "배경음악", "music", -32,
+                v => { audio?.SetBgmVolume(v); if (audio != null && audio.BgmMuted && v > 0f) audio.SetBgmMuted(false); RefreshSettings(); },
+                () => { audio?.SetBgmMuted(!audio.BgmMuted); RefreshSettings(); });
+            _sfxRow = AddVolumeRow(box, "효과음", "bell", -162,
+                v =>
+                {
+                    audio?.SetSfxVolume(v);
+                    if (audio != null && audio.SfxMuted && v > 0f) audio.SetSfxMuted(false);
+                    if (Time.unscaledTime - _lastSfxPreview > 0.15f) { _lastSfxPreview = Time.unscaledTime; AudioManager.Play(Sfx.Click); } // 들어보기
+                    RefreshSettings();
+                },
+                () => { audio?.SetSfxMuted(!audio.SfxMuted); RefreshSettings(); });
+
+            var hint = AddText(win, "Hint", "ESC 키로도 설정 창을 열고 닫을 수 있어요", 24, TextAnchor.MiddleCenter, TextSoft);
+            Place(hint.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 52), new Vector2(900, 40));
+        }
+
+        /// <summary>설정 창 한 줄: 아이콘 · 이름 · 조절바 · 퍼센트 · 음소거 버튼.</summary>
+        VolumeRow AddVolumeRow(RectTransform parent, string label, string icon, float y, UnityAction<float> onChange, UnityAction onMute)
+        {
+            var row = new VolumeRow();
+            var rt = NewRect("Row_" + label, parent);
+            Place(rt, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, y), new Vector2(920, 110));
+
+            UISkin.Icon(rt, icon, new Vector2(0, 0.5f), new Vector2(64, 0));
+            var name = AddText(rt, "Label", label, 34, TextAnchor.MiddleLeft, TextDark);
+            Place(name.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(112, 0), new Vector2(180, 60));
+
+            // 음소거하면 조절바·퍼센트를 흐리게
+            var dimPart = NewRect("Volume", rt);
+            Place(dimPart, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(290, 0), new Vector2(500, 60));
+            row.group = dimPart.gameObject.AddComponent<CanvasGroup>();
+
+            row.slider = AddSlider(dimPart, new Vector2(390, 56));
+            row.slider.onValueChanged.AddListener(onChange);
+            row.value = AddText(dimPart, "Value", "", 30, TextAnchor.MiddleRight, TextSoft);
+            Place(row.value.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(392, 0), new Vector2(100, 50));
+
+            var mute = AddButton(rt, "", 1, onMute, out _, icon: "sound");
+            mute.name = "Button_Mute";
+            Place((RectTransform)mute.transform, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-34, 4), new Vector2(92, 96));
+            foreach (var img in mute.GetComponentsInChildren<Image>())
+                if (img.name.StartsWith("Icon_")) row.muteIcon = img;
+            return row;
+        }
+
+        /// <summary>도트 조절바: 파인 홈 + 파랑 채움 + 크림 손잡이. 채움 끝이 손잡이 가운데에 오도록 맞춥니다.</summary>
+        static Slider AddSlider(RectTransform parent, Vector2 size)
+        {
+            float px = UISkin.PixelScale;
+            var knobSprite = UISkin.Get("slider_knob");
+            Vector2 knob = knobSprite != null ? knobSprite.rect.size * px : new Vector2(48, 56);
+            float half = knob.x / 2f, trackH = 10 * px;
+
+            var rt = NewRect("Slider", parent);
+            Place(rt, new Vector2(0, 0.5f), new Vector2(0, 0.5f), Vector2.zero, size);
+
+            var bg = NewRect("Track", rt);
+            bg.anchorMin = new Vector2(0, 0.5f); bg.anchorMax = new Vector2(1, 0.5f);
+            bg.sizeDelta = new Vector2(0, trackH);
+            UISkin.Sliced(bg.gameObject, "slider_track");
+
+            var fillArea = NewRect("Fill Area", rt);
+            fillArea.anchorMin = new Vector2(0, 0.5f); fillArea.anchorMax = new Vector2(1, 0.5f);
+            fillArea.offsetMin = new Vector2(0, -trackH / 2f); fillArea.offsetMax = new Vector2(-2 * half, trackH / 2f);
+            var fill = NewRect("Fill", fillArea);
+            fill.pivot = new Vector2(0, 0.5f);
+            fill.anchorMin = Vector2.zero; fill.anchorMax = new Vector2(0, 1);
+            fill.sizeDelta = new Vector2(half, 0);
+            var fillImg = UISkin.Sliced(fill.gameObject, "slider_fill");
+            fillImg.raycastTarget = false;
+
+            var handleArea = NewRect("Handle Area", rt);
+            Stretch(handleArea);
+            handleArea.offsetMin = new Vector2(half, 0); handleArea.offsetMax = new Vector2(-half, 0);
+            var handle = NewRect("Knob", handleArea);
+            handle.anchorMin = new Vector2(0, 0.5f); handle.anchorMax = new Vector2(0, 0.5f);
+            handle.sizeDelta = knob;
+            var handleImg = handle.gameObject.AddComponent<Image>();
+            handleImg.sprite = knobSprite;
+
+            var slider = rt.gameObject.AddComponent<Slider>();
+            slider.transition = Selectable.Transition.None;
+            slider.navigation = new Navigation { mode = Navigation.Mode.None };
+            slider.fillRect = fill;
+            slider.handleRect = handle;
+            slider.targetGraphic = handleImg;
+            slider.direction = Slider.Direction.LeftToRight;
+            slider.minValue = 0f; slider.maxValue = 1f;
+            return slider;
+        }
+
+        void RefreshSettings()
+        {
+            var a = AudioManager.I;
+            if (a == null || _bgmRow == null) return;
+            SetRow(_bgmRow, a.BgmVolume, a.BgmMuted);
+            SetRow(_sfxRow, a.SfxVolume, a.SfxMuted);
+        }
+
+        static void SetRow(VolumeRow row, float volume, bool muted)
+        {
+            row.slider.SetValueWithoutNotify(volume);
+            row.value.text = $"{Mathf.RoundToInt(volume * 100)}%";
+            row.group.alpha = muted ? 0.45f : 1f;
+            if (row.muteIcon != null) row.muteIcon.sprite = UISkin.Get(muted ? "icon_mute" : "icon_sound");
+        }
+
+        void ToggleSettings()
+        {
+            bool open = !_settingsPanel.activeSelf;
+            _settingsPanel.SetActive(open);
+            if (open) RefreshSettings();
+        }
+
+        static bool EscapePressed()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(KeyCode.Escape);
+#endif
+        }
+
         // ───────────────────────── 갱신 ─────────────────────────
 
         void Update()
         {
+            if (EscapePressed())
+            {
+                AudioManager.Play(Sfx.Click);
+                ToggleSettings();
+            }
+
             _refreshTimer -= Time.unscaledDeltaTime;
             if (_refreshTimer <= 0f)
             {
@@ -364,6 +517,8 @@ namespace PhotoIdle
             {
                 var card = CreateCard(_resultGrid);
                 SetCard(card, r.def, true, r.level, r.isNew ? "NEW!" : $"Lv.{r.level}");
+                if (r.def.rarity >= Rarity.SR) AudioManager.Play(Sfx.Rare, r.def.rarity == Rarity.SSR ? 1f : 0.6f);
+                else AudioManager.Play(Sfx.Reveal, 0.8f);
                 if (r.isNew) newCount++;
                 if (r.def.rarity == Rarity.SSR) ssr++;
 
@@ -665,6 +820,7 @@ namespace PhotoIdle
                 pressedSprite = UISkin.Get(skin + "_pressed"),
                 disabledSprite = UISkin.Get("button_disabled"),
             };
+            btn.onClick.AddListener(() => AudioManager.Play(Sfx.Click));
             btn.onClick.AddListener(onClick);
 
             // 버튼 윗면 (아래 턱 3픽셀 = 12단위를 뺀 곳)

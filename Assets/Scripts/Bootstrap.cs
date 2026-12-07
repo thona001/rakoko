@@ -14,6 +14,7 @@ namespace PhotoIdle
 
             WorldBuilder.Build();
 
+            AudioManager.Ensure();
             new GameObject("GameUI").AddComponent<GameUI>();
         }
     }
