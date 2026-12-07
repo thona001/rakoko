@@ -33,13 +33,15 @@ namespace PhotoIdle
             var front = Resources.Load<Texture2D>($"Art/{folder}/{FrontDir}");
             if (front == null) return null;
 
-            // 모든 프레임이 같은 발 위치를 쓰도록 원본 그림의 가장 아래 불투명 줄을 기준으로 합니다
-            var pivot = new Vector2(front.width / 2f, LowestOpaqueRow(front) + 2);
             var set = new HeroSpriteSet { Height = (front.height - LowestOpaqueRow(front)) / (float)HeroPPU };
 
             foreach (var d in Dirs)
             {
-                if (Resources.Load<Texture2D>($"Art/{folder}/{d}") != null)
+                // 방향마다 발 높이가 조금씩 달라서, 그 방향 그림의 가장 아래 불투명 줄을 발 위치로 삼습니다.
+                // 걷기 프레임은 다리를 들어도 같은 발 위치를 써야 하니 서 있는 그림의 피벗을 그대로 씁니다.
+                var tex = Resources.Load<Texture2D>($"Art/{folder}/{d}") ?? front;
+                var pivot = new Vector2(tex.width / 2f, LowestOpaqueRow(tex) + 2);
+                if (tex != front || d == FrontDir)
                     set._idle[d] = Art.Load($"{folder}/{d}", pivot, HeroPPU);
 
                 var frames = new List<Sprite>();
@@ -57,7 +59,7 @@ namespace PhotoIdle
             _idle.TryGetValue(dir, out var s) ? s : _idle.TryGetValue(FrontDir, out s) ? s : null;
 
         /// <summary>걷기 프레임. 그 방향 걷기가 없으면 서 있는 그림.</summary>
-        public Sprite Walk(string dir, float time, float fps = 10f)
+        public Sprite Walk(string dir, float time, float fps = 8f)
         {
             if (!_walk.TryGetValue(dir, out var frames)) return Idle(dir);
             return frames[(int)(time * fps) % frames.Length];
