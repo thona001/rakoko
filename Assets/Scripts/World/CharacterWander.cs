@@ -36,6 +36,30 @@ namespace PhotoIdle
         string _dir = HeroSpriteSet.FrontDir;
         float _breathTime;
         float _breathRate = 1f; // 졸 때는 숨을 천천히
+        bool _dozing;           // 조는 동안은 눈을 계속 감음
+
+        // 눈 깜빡임: 2~5초마다 0.12초 감기, 가끔 두 번 연달아
+        const float BlinkLength = 0.12f;
+        float _nextBlink = 2f;
+        float _blinkEnd = -1f;
+        float _secondBlink = -1f;
+
+        bool Blinking()
+        {
+            float now = Time.time;
+            if (now >= _nextBlink)
+            {
+                _blinkEnd = now + BlinkLength;
+                _secondBlink = Random.value < 0.25f ? now + BlinkLength + 0.12f : -1f;
+                _nextBlink = now + Random.Range(2f, 5f);
+            }
+            if (_secondBlink > 0f && now >= _secondBlink)
+            {
+                _blinkEnd = now + BlinkLength;
+                _secondBlink = -1f;
+            }
+            return now < _blinkEnd;
+        }
 
         void Start()
         {
@@ -53,7 +77,7 @@ namespace PhotoIdle
             {
                 if (_walking) _walkTime += Time.deltaTime;
                 if (!_walking) _breathTime += Time.deltaTime * _breathRate;
-                body.sprite = _walking ? sprites.Walk(_dir, _walkTime) : sprites.Breathing(_dir, _breathTime);
+                body.sprite = _walking ? sprites.Walk(_dir, _walkTime) : sprites.Breathing(_dir, _breathTime, _dozing || Blinking());
             }
         }
 
@@ -121,9 +145,11 @@ namespace PhotoIdle
             Color baseColor = body.color;
             body.color = new Color(0.8f, 0.8f, 0.95f);
             _breathRate = 0.5f;
+            _dozing = true;
             GameUI.I?.ShowBubble(transform, "Zzz…", 3.5f);
             yield return new WaitForSeconds(3.8f);
             _breathRate = 1f;
+            _dozing = false;
             body.color = baseColor;
         }
 
@@ -156,6 +182,7 @@ namespace PhotoIdle
             if (sprites != null) _dir = HeroSpriteSet.FrontDir;
             body.color = Color.white;
             _breathRate = 1f; // 졸다가 눌렸을 때
+            _dozing = false;
             visual.localScale = new Vector3(Mathf.Sign(visual.localScale.x), 1f, 1f);
             GameUI.I?.ShowBubble(transform, TapLines[Random.Range(0, TapLines.Length)], 1.2f);
 
