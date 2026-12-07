@@ -60,7 +60,7 @@ namespace PhotoIdle
             foreach (var item in ShopCatalog.OfKind(kind)) _shopCards.Add(CreateShopCard(item));
 
             _shopInfo.text = kind == ShopKind.Furniture
-                ? "가구는 방의 정해진 자리에 바로 놓여요. 침대를 사면 신문지 대신 침대에서 자요!"
+                ? "가구를 길게 누르면 옮기거나 돌릴 수 있어요. 침대를 사면 신문지 대신 침대에서 자요!"
                 : "산 색은 언제든 다시 '적용'해서 바꿀 수 있어요.";
             RefreshShop();
         }

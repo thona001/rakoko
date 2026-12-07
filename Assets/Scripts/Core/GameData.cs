@@ -55,6 +55,16 @@ namespace PhotoIdle
         public List<string> shopItems = new List<string>();   // 산 가구·벽지·바닥 id
         public string wallpaper = ShopCatalog.DefaultWallpaper;
         public string floor = ShopCatalog.DefaultFloor;
+        public List<FurniturePlacement> placements = new List<FurniturePlacement>(); // 옮긴 가구 자리
+    }
+
+    /// <summary>옮기거나 돌린 가구 한 개의 자리: 뒤쪽 칸 (c, r) 과 좌우 뒤집힘 (90도 돌림).</summary>
+    [Serializable]
+    public class FurniturePlacement
+    {
+        public string id;
+        public int c, r;
+        public bool flip;
     }
 
     public struct DrawResult

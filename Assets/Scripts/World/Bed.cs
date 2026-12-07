@@ -16,6 +16,8 @@ namespace PhotoIdle
         public SpriteRenderer blanket;
         /// <summary>침대에 들어가기 전에 서는 칸 (침대 옆).</summary>
         public Vector2Int sideCell;
+        /// <summary>침대가 좌우로 뒤집혀(돌려) 있음: 잘 때 머리 그림도 뒤집습니다.</summary>
+        public bool flip;
 
         public void SetOccupied(bool occupied)
         {

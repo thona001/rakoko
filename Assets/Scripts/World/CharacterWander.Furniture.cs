@@ -30,6 +30,7 @@ namespace PhotoIdle
         SpriteRenderer _can;                   // 물뿌리개
         readonly List<(Transform t, Vector2 v)> _drops = new List<(Transform, Vector2)>();
         Transform _bouncing;                   // 물 준 뒤 통통 튀는 화분
+        Vector3 _bounceBase = Vector3.one;
 
         static readonly string[] ComputerLines = { "방송 준비 중!", "타닥타닥…", "댓글 확인해야지~", "편집 중…", "오늘 썸네일 뭐로 하지?" };
         static readonly string[] ReadLines = { "어떤 책을 읽을까~", "음… 재밌다!", "한 장만 더…" };
@@ -232,6 +233,7 @@ namespace PhotoIdle
         IEnumerator UseFurniture(Furniture f, bool walk)
         {
             if (f == null) yield break;
+            _using = f;
             if (walk)
             {
                 yield return WalkTo(f.standCell);
@@ -265,6 +267,7 @@ namespace PhotoIdle
                     yield return Read(f);
                     break;
             }
+            _using = null;
         }
 
         IEnumerator SitAndUse(Furniture f)
@@ -317,31 +320,46 @@ namespace PhotoIdle
             _can = new GameObject("WateringCan").AddComponent<SpriteRenderer>();
             _can.sprite = Art.WateringCan();
             _can.transform.SetParent(transform, false);
-            // 기울였을 때 물 나오는 끝이 화분 한가운데 조금 위에 오도록 물뿌리개 자리를 정합니다
             var plantRect = f.VisibleRect;
-            const float Tilt = -24f;
-            Vector2 spoutOff = (Art.WateringCanSpoutPx - _can.sprite.pivot) / Art.PPU;
-            Vector2 tilted = Quaternion.Euler(0f, 0f, Tilt) * spoutOff;
-            Vector2 wantSpout = new Vector2(plantRect.center.x, plantRect.yMax + 0.22f);
-            Vector2 canLocal = wantSpout - tilted - (Vector2)transform.position;
-            canLocal.x = Mathf.Clamp(canLocal.x, 0.08f, 0.45f);
-            canLocal.y = Mathf.Clamp(canLocal.y, 0.55f, HeadHeight * 1.1f);
-            _can.transform.localPosition = new Vector3(Mathf.Round(canLocal.x * Art.PPU) / Art.PPU, Mathf.Round(canLocal.y * Art.PPU) / Art.PPU, 0f);
-            _can.sortingOrder = body.sortingOrder + 1; // 머리 옆으로 들어 올림 (잘 보이게 앞에)
+            float tilt = -24f;
+
+            if (WaterHandLocal(_dir, out var hand, out int dirX))
+            {
+                // 팔을 화분 쪽으로 뻗어 손잡이를 잡음. 왼쪽을 보면 물뿌리개도 좌우로 뒤집고 반대로 기울임
+                _watering = true;
+                _can.transform.localPosition = new Vector3(Mathf.Round(hand.x * Art.PPU) / Art.PPU, Mathf.Round(hand.y * Art.PPU) / Art.PPU, 0f);
+                _can.transform.localScale = new Vector3(dirX, 1f, 1f);
+                tilt *= dirX;
+                _can.sortingOrder = body.sortingOrder - 1; // 손이 손잡이 위에 보이게
+            }
+            else
+            {
+                // 화면 쪽을 보고 있으면 팔 그림이 없어서 머리 옆에 들어 올림
+                Vector2 spoutOff = (Art.WateringCanSpoutPx - _can.sprite.pivot) / Art.PPU;
+                Vector2 tilted = Quaternion.Euler(0f, 0f, tilt) * spoutOff;
+                Vector2 canLocal = new Vector2(plantRect.center.x, plantRect.yMax + 0.22f) - tilted - (Vector2)transform.position;
+                canLocal.x = Mathf.Clamp(canLocal.x, 0.08f, 0.45f);
+                canLocal.y = Mathf.Clamp(canLocal.y, 0.55f, HeadHeight * 1.1f);
+                _can.transform.localPosition = new Vector3(Mathf.Round(canLocal.x * Art.PPU) / Art.PPU, Mathf.Round(canLocal.y * Art.PPU) / Art.PPU, 0f);
+                _can.sortingOrder = body.sortingOrder + 1;
+                dirX = 1;
+            }
             var spout = new GameObject("Spout").transform;
             spout.SetParent(_can.transform, false);
             spout.localPosition = (Art.WateringCanSpoutPx - _can.sprite.pivot) / Art.PPU;
             AudioManager.Play(Sfx.Toggle, 0.7f);
             yield return new WaitForSeconds(0.5f);
 
-            // 기울여서 물 붓기
-            _can.transform.localRotation = Quaternion.Euler(0f, 0f, Tilt);
-            float targetY = plantRect.yMax - 0.12f; // 잎 위에 떨어지면 사라짐
+            // 기울여서 물 붓기: 물방울은 화분 잎·흙 쪽으로 떨어지다 사라짐
+            _can.transform.localRotation = Quaternion.Euler(0f, 0f, tilt);
+            yield return null;
+            float targetY = Mathf.Min(plantRect.yMax - 0.12f, spout.position.y - 0.22f);
+            targetY = Mathf.Max(targetY, plantRect.yMin + 0.12f);
             int dropOrder = body.sortingOrder + 2;
             float end = Time.time + 2.6f, nextDrop = 0f;
             while (Time.time < end || _drops.Count > 0)
             {
-                _can.sortingOrder = body.sortingOrder + 1;
+                _can.sortingOrder = _watering ? body.sortingOrder - 1 : body.sortingOrder + 1;
                 if (Time.time < end && Time.time >= nextDrop)
                 {
                     nextDrop = Time.time + 0.07f;
@@ -349,7 +367,7 @@ namespace PhotoIdle
                     d.sprite = Art.WaterDrop();
                     d.sortingOrder = dropOrder;
                     d.transform.position = spout.position;
-                    _drops.Add((d.transform, new Vector2(Random.Range(0.05f, 0.2f), Random.Range(-0.3f, 0f))));
+                    _drops.Add((d.transform, new Vector2(Random.Range(0.05f, 0.2f) * dirX, Random.Range(-0.3f, 0f))));
                 }
                 for (int i = _drops.Count - 1; i >= 0; i--)
                 {
@@ -364,18 +382,20 @@ namespace PhotoIdle
             }
             Destroy(_can.gameObject);
             _can = null;
+            _watering = false;
 
-            // 화분이 기뻐서 통통
+            // 화분이 기뻐서 통통 (돌려 놓은 화분은 뒤집힌 크기를 지킴)
             _bouncing = f.transform;
+            _bounceBase = f.transform.localScale;
             AudioManager.Play(Sfx.Rare, 0.35f);
             GameUI.I?.ShowBubble(transform, f.item == "plant_flower" ? "꽃이 활짝 폈다!" : "쑥쑥 자라라~", 1.8f);
             for (float t = 0; t < 0.5f; t += Time.deltaTime)
             {
                 float k = Mathf.Sin(t / 0.5f * Mathf.PI * 2f) * Mathf.Exp(-t * 4f);
-                f.transform.localScale = new Vector3(1f - k * 0.08f, 1f + k * 0.12f, 1f);
+                f.transform.localScale = new Vector3(_bounceBase.x * (1f - k * 0.08f), _bounceBase.y * (1f + k * 0.12f), 1f);
                 yield return null;
             }
-            f.transform.localScale = Vector3.one;
+            f.transform.localScale = _bounceBase;
             _bouncing = null;
             _dir = HeroSpriteSet.FrontDir;
             yield return new WaitForSeconds(1.2f);
@@ -424,7 +444,9 @@ namespace PhotoIdle
             if (_can != null) { Destroy(_can.gameObject); _can = null; }
             foreach (var (t, _) in _drops) if (t != null) Destroy(t.gameObject);
             _drops.Clear();
-            if (_bouncing != null) { _bouncing.localScale = Vector3.one; _bouncing = null; }
+            if (_bouncing != null) { _bouncing.localScale = _bounceBase; _bouncing = null; }
+            _watering = false;
+            _using = null;
         }
 
         /// <summary>앉았을 때 그림 아래에서 잘라낼 줄 수 (치마 아래 다리 — 책상 밑으로 뻗어 안 보임). 주인공 그림 픽셀 단위.</summary>
@@ -458,15 +480,17 @@ namespace PhotoIdle
                 _breathTime += Time.deltaTime;
                 body.sortingOrder = _seat.seatOrder; // 방석 위, 등받이 뒤
                 var s = sprites.Breathing(_seat.faceDir, _breathTime);
-                if (_typing) s = Typing(s, _keyVariant);
+                if (_typing) s = ArmFrame(s, _seat.faceDir, HeroArms.Pose.Type, _keyVariant);
                 body.sprite = Seated(s);
                 return true;
             }
-            if (_typing && sprites != null) // 의자 없이 서서 컴퓨터
+            if ((_typing || _watering) && sprites != null) // 의자 없이 서서 컴퓨터 / 물 주기
             {
                 _breathTime += Time.deltaTime;
                 body.sortingOrder = IsoRoom.SortOrder(transform.position.y);
-                body.sprite = Typing(sprites.Breathing(_dir, _breathTime), _keyVariant);
+                var s = sprites.Breathing(_dir, _breathTime);
+                body.sprite = _typing ? ArmFrame(s, _dir, HeroArms.Pose.Type, _keyVariant)
+                                      : ArmFrame(s, _dir, HeroArms.Pose.Water, 1);
                 return true;
             }
             return false;
@@ -474,12 +498,12 @@ namespace PhotoIdle
 
         // ───────── 타자 치기 ─────────
 
-        bool _typing;
-        int _keyVariant;   // 0: 팔 내림, 1: 손을 키보드에 올림, 2·3: 왼손/오른손 번갈아 누름
+        bool _typing, _watering;
+        int _keyVariant;   // 1: 손을 키보드에 올림, 2·3: 손을 들었다 눌렀다
         float _nextKey;
         MonitorScreen _screen;
 
-        /// <summary>컴퓨터 쓰는 동안 매 프레임: 화면이 타자 장면이면 양손을 번갈아 누르고, 가끔 쉽니다.</summary>
+        /// <summary>컴퓨터 쓰는 동안 매 프레임: 화면이 타자 장면이면 손을 키보드로 뻗어 두드리고, 가끔 쉽니다.</summary>
         void TypeTick()
         {
             if (_screen != null && !_screen.WantsTyping) { _keyVariant = 1; return; } // 방송 보는 중: 손은 키보드 위에 가만히
@@ -496,78 +520,81 @@ namespace PhotoIdle
             _nextKey = Time.time + Random.Range(0.1f, 0.22f);
         }
 
-        // 주인공 북동쪽(뒷모습) 그림 80x100 기준, 위에서부터 센 줄. 이 줄 아래 팔(아래팔·손)을 지우면 팔을 앞으로 뻗은 것처럼 보임
-        const int ArmTexW = 80, ArmTexH = 100;
-        static readonly RectInt RightArm = new RectInt(46, 0, 14, 83); // x 46..59
-        static readonly RectInt LeftArm = new RectInt(31, 0, 8, 77);   // x 31..38
-        static readonly Color32 ArmOutline = new Color32(140, 30, 60, 255);
+        // ───────── 팔 자세 (HeroArms) ─────────
 
-        static readonly Dictionary<(Sprite, int), Sprite> _typingFrames = new Dictionary<(Sprite, int), Sprite>();
-
-        /// <summary>타자 치는 팔 모양. 0 이면 그대로, 1~3 은 팔꿈치 아래를 지운 높이가 다름 (오른팔, 왼팔).</summary>
-        static Sprite Typing(Sprite s, int variant)
+        /// <summary>자세별 손 위치: 팔꿈치에서 (앞쪽, 위쪽) 픽셀. 타자: 1 = 키보드 위, 2 = 손 듦, 3 = 누름.</summary>
+        static void HandOffset(HeroArms.Pose pose, int variant, out int dx, out int dy)
         {
-            if (s == null || variant <= 0) return s;
-            if (_typingFrames.TryGetValue((s, variant), out var c) && c != null) return c;
+            if (pose == HeroArms.Pose.Water) { dx = 11; dy = -9; return; }
+            dx = variant == 3 ? 11 : 10;
+            dy = variant == 2 ? -8 : variant == 3 ? -4 : -6;
+        }
+
+        static bool TryRig(string dir, out HeroArms.Rig rig)
+        {
+            if (dir == "north-east") { rig = HeroArms.NorthEast; return true; }
+            if (dir == "north-west") { rig = HeroArms.NorthWest; return true; }
+            rig = default;
+            return false;
+        }
+
+        static readonly Dictionary<(Sprite, int), Sprite> _armFrames = new Dictionary<(Sprite, int), Sprite>();
+
+        /// <summary>뒷모습 그림에 팔을 앞으로 뻗은 자세를 그린 그림 (북동·북서만, 나머지 방향은 그대로).</summary>
+        static Sprite ArmFrame(Sprite s, string dir, HeroArms.Pose pose, int variant)
+        {
+            if (s == null || !TryRig(dir, out var rig)) return s;
+            int key = (int)pose * 10 + variant;
+            if (_armFrames.TryGetValue((s, key), out var c) && c != null) return c;
             var r = s.rect;
-            if ((int)r.width != ArmTexW || (int)r.height != ArmTexH || !s.texture.isReadable) return s;
+            if ((int)r.width != HeroArms.W || (int)r.height != HeroArms.H || !s.texture.isReadable) return s;
 
-            int rCut = variant == 2 ? 63 : variant == 3 ? 70 : 68;
-            int lCut = variant == 2 ? 70 : variant == 3 ? 64 : 68;
-            var px = s.texture.GetPixels32();
+            // Color32 (아래에서 센 줄) → ARGB int (위에서 센 줄)
+            var src = s.texture.GetPixels32();
             int tw = s.texture.width;
-            var outPx = new Color32[ArmTexW * ArmTexH];
-            for (int y = 0; y < ArmTexH; y++)
-                for (int x = 0; x < ArmTexW; x++)
-                    outPx[y * ArmTexW + x] = px[((int)r.y + y) * tw + (int)r.x + x];
+            var px = new int[HeroArms.W * HeroArms.H];
+            for (int y = 0; y < HeroArms.H; y++)
+                for (int x = 0; x < HeroArms.W; x++)
+                {
+                    var p = src[((int)r.y + HeroArms.H - 1 - y) * tw + (int)r.x + x];
+                    px[y * HeroArms.W + x] = (p.a << 24) | (p.r << 16) | (p.g << 8) | p.b;
+                }
 
-            CutArm(outPx, RightArm.xMin, RightArm.xMax - 1, rCut, RightArm.yMax - 1);
-            CutArm(outPx, LeftArm.xMin, LeftArm.xMax - 1, lCut, LeftArm.yMax - 1);
+            HandOffset(pose, variant, out int dx, out int dy);
+            var drawn = HeroArms.Draw(px, rig, pose, dx, dy);
 
-            var tex = new Texture2D(ArmTexW, ArmTexH, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            var outPx = new Color32[HeroArms.W * HeroArms.H];
+            for (int y = 0; y < HeroArms.H; y++)
+                for (int x = 0; x < HeroArms.W; x++)
+                {
+                    int v = drawn[y * HeroArms.W + x];
+                    outPx[(HeroArms.H - 1 - y) * HeroArms.W + x] = new Color32((byte)(v >> 16), (byte)(v >> 8), (byte)v, (byte)(v >> 24));
+                }
+            var tex = new Texture2D(HeroArms.W, HeroArms.H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
             tex.SetPixels32(outPx);
             tex.Apply(false, true);
-            c = Sprite.Create(tex, new Rect(0, 0, ArmTexW, ArmTexH), new Vector2(s.pivot.x / ArmTexW, s.pivot.y / ArmTexH), s.pixelsPerUnit, 0, SpriteMeshType.FullRect);
-            c.name = s.name + "_type" + variant;
-            _typingFrames[(s, variant)] = c;
+            c = Sprite.Create(tex, new Rect(0, 0, HeroArms.W, HeroArms.H), new Vector2(s.pivot.x / HeroArms.W, s.pivot.y / HeroArms.H), s.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+            c.name = s.name + "_arm" + key;
+            _armFrames[(s, key)] = c;
             return c;
         }
 
-        static bool IsArm(Color32 c) => c.a > 0 && c.r > 90 && c.r >= c.b;
-        static bool IsDark(Color32 c) => c.a > 0 && c.r < 80 && c.g < 80;
-
-        /// <summary>위에서 센 줄 cutTop..bottomTop 의 팔 픽셀을 지웁니다. 몸통과 겹친 곳은 옆의 옷 색으로 메우고, 잘린 끝에 테두리를 그림.</summary>
-        static void CutArm(Color32[] px, int x0, int x1, int cutTop, int bottomTop)
+        /// <summary>물 주는 자세에서 손의 위치 (주인공 발 기준 로컬, 유닛). 북동·북서가 아니면 false.</summary>
+        bool WaterHandLocal(string dir, out Vector2 local, out int dirX)
         {
-            Color32 Get(int x, int yTop) => px[(ArmTexH - 1 - yTop) * ArmTexW + x];
-            void Put(int x, int yTop, Color32 c) => px[(ArmTexH - 1 - yTop) * ArmTexW + x] = c;
-
-            for (int y = cutTop; y <= bottomTop; y++)
-                for (int x = x0; x <= x1; x++)
-                {
-                    if (!IsArm(Get(x, y))) continue;
-                    Color32 fill = default, left = default;
-                    bool darkL = false, darkR = false;
-                    for (int k = 1; k < 10 && x - k >= 0; k++)
-                    {
-                        var l = Get(x - k, y);
-                        if (l.a == 0) break;
-                        if (!IsArm(l)) { if (IsDark(l)) { darkL = true; left = l; } break; }
-                    }
-                    for (int k = 1; k < 10 && x + k < ArmTexW; k++)
-                    {
-                        var rr = Get(x + k, y);
-                        if (rr.a == 0) break;
-                        if (!IsArm(rr)) { darkR = IsDark(rr); break; }
-                    }
-                    if (darkL && darkR) fill = left; // 몸통 안쪽이면 옷 색
-                    Put(x, y, fill);
-                }
-            for (int x = x0; x <= x1; x++)
-            {
-                var c = Get(x, cutTop - 1);
-                if (IsArm(c) && c.g > 120) Put(x, cutTop - 1, ArmOutline);
-            }
+            local = Vector2.zero; dirX = 1;
+            if (sprites == null || !TryRig(dir, out var rig)) return false;
+            var s = sprites.Breathing(dir, 0f);
+            if (s == null || (int)s.rect.width != HeroArms.W || (int)s.rect.height != HeroArms.H) return false;
+            HandOffset(HeroArms.Pose.Water, 1, out int dx, out int dy);
+            HeroArms.Hand(rig, dx, dy, out float hx, out float hy);
+            local = new Vector2(hx - s.pivot.x, (HeroArms.H - hy) - s.pivot.y) / s.pixelsPerUnit;
+            dirX = rig.dirX;
+            return true;
         }
+
+        /// <summary>주인공이 이 가구를 쓰는 중인지 (가구를 옮길 때 그만두게).</summary>
+        public bool IsUsing(string item) => (_using != null && _using.item == item) || (_seat != null && _seat.item == item) || (_sleeping && item == "bed");
+        Furniture _using;
     }
 }

@@ -606,6 +606,7 @@ namespace PhotoIdle
         {
             var cam = Camera.main;
             if (cam == null) return;
+            PositionFurnitureTools();
 
             foreach (var b in _bubbles.Values)
             {

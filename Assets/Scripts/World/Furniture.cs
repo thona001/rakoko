@@ -30,6 +30,8 @@ namespace PhotoIdle
         public SpriteRenderer seatFront;
         /// <summary>책상 모니터 화면 (컴퓨터 쓸 때 켜짐).</summary>
         public MonitorScreen screen;
+        /// <summary>길게 눌러 옮기거나 돌릴 수 있는 가구.</summary>
+        public bool movable;
 
         /// <summary>스탠드 불빛, 모니터 불빛.</summary>
         public Light2D glow;
@@ -109,10 +111,28 @@ namespace PhotoIdle
                     _visiblePx = x1 < 0 ? new Rect(0, 0, tr.width, tr.height) : Rect.MinMaxRect(x0, y0, x1 + 1, y1 + 1);
                 }
                 var p = _visiblePx.Value;
-                Vector2 min = (Vector2)transform.position + (p.min - s.pivot) / s.pixelsPerUnit * (Vector2)transform.lossyScale;
-                Vector2 max = (Vector2)transform.position + (p.max - s.pivot) / s.pixelsPerUnit * (Vector2)transform.lossyScale;
-                return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+                Vector2 a = (Vector2)transform.position + (p.min - s.pivot) / s.pixelsPerUnit * (Vector2)transform.lossyScale;
+                Vector2 b = (Vector2)transform.position + (p.max - s.pivot) / s.pixelsPerUnit * (Vector2)transform.lossyScale;
+                return Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y)); // 뒤집힌 가구는 x 가 거꾸로
             }
+        }
+
+        /// <summary>커서 아래에서 가장 앞에 그려진, 옮길 수 있는 가구.</summary>
+        public static Furniture AtMovable(Vector2 world)
+        {
+            Furniture best = null;
+            foreach (var f in All)
+            {
+                if (!f.movable || !f.HitTest(world)) continue;
+                if (best == null || f.sr.sortingOrder > best.sr.sortingOrder) best = f;
+            }
+            return best;
+        }
+
+        public static Furniture Find(string item)
+        {
+            foreach (var f in All) if (f.item == item) return f;
+            return null;
         }
 
         /// <summary>커서 아래에서 가장 앞에 그려진 (쓸 수 있는) 가구.</summary>

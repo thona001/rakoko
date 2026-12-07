@@ -201,6 +201,23 @@ namespace PhotoIdle
             if (notify) { Save(); RoomChanged?.Invoke(); }
         }
 
+        /// <summary>옮긴 가구 자리 (없으면 null = 기본 자리).</summary>
+        public FurniturePlacement GetPlacement(string id)
+        {
+            foreach (var p in Data.placements) if (p.id == id) return p;
+            return null;
+        }
+
+        /// <summary>가구를 옮기거나 돌린 뒤 저장하고 방을 다시 만듭니다.</summary>
+        public void SetPlacement(string id, int c, int r, bool flip)
+        {
+            var p = GetPlacement(id);
+            if (p == null) Data.placements.Add(p = new FurniturePlacement { id = id });
+            p.c = c; p.r = r; p.flip = flip;
+            Save();
+            RoomChanged?.Invoke();
+        }
+
         public void ClaimOfflineReward()
         {
             Data.coins += PendingOfflineReward;
@@ -239,6 +256,8 @@ namespace PhotoIdle
             Data.shopItems.RemoveAll(id => ShopCatalog.Get(id) == null);
             if (ShopCatalog.Get(Data.wallpaper) == null) Data.wallpaper = ShopCatalog.DefaultWallpaper;
             if (ShopCatalog.Get(Data.floor) == null) Data.floor = ShopCatalog.DefaultFloor;
+            if (Data.placements == null) Data.placements = new List<FurniturePlacement>();
+            Data.placements.RemoveAll(p => p == null || ShopCatalog.Get(p.id) == null);
             Data.owned.RemoveAll(o => PhotoCatalog.Get(o.id) == null);
             _owned = Data.owned.ToDictionary(o => o.id);
         }

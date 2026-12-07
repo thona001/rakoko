@@ -110,6 +110,7 @@ namespace PhotoIdle
         {
             // 아래에 있을수록 앞에 그려지도록 (아이소메트릭 정렬의 기본)
             if (body == null) return;
+            body.flipX = _sleeping && bed != null && bed.flip; // 돌려 놓은 침대에서는 누운 머리도 좌우로
             if (UpdateSpecialPose()) return; // 들려 있음 / 의자에 앉아 있음
             body.sortingOrder = IsoRoom.SortOrder(transform.position.y);
 
