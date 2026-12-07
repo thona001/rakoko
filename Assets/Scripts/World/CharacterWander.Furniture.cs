@@ -129,14 +129,14 @@ namespace PhotoIdle
             if (_hover != null)
             {
                 float k = (Mathf.Sin(Time.time * 8f) + 1f) * 0.5f;
-                _hover.sr.color = Color.Lerp(Color.white, new Color(1f, 0.9f, 0.65f), k);
+                _hover.SetTint(Color.Lerp(Color.white, new Color(1f, 0.9f, 0.65f), k));
             }
         }
 
         void SetHover(Furniture f)
         {
             bool had = _hover != null;
-            if (_hover != null && _hover.sr != null) _hover.sr.color = Color.white;
+            if (_hover != null) _hover.SetTint(Color.white);
             _hover = f;
             if (f == null)
             {

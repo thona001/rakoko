@@ -174,10 +174,12 @@ namespace PhotoIdle
 
         public ShopItem Wallpaper => ShopCatalog.Get(Data.wallpaper) ?? ShopCatalog.Get(ShopCatalog.DefaultWallpaper);
         public ShopItem Floor => ShopCatalog.Get(Data.floor) ?? ShopCatalog.Get(ShopCatalog.DefaultFloor);
+        public ShopItem RoomSize => ShopCatalog.Get(Data.room) ?? ShopCatalog.Get(ShopCatalog.DefaultRoom);
 
         public bool IsApplied(ShopItem item) =>
             item != null && (item.kind == ShopKind.Wallpaper ? Data.wallpaper == item.id
                            : item.kind == ShopKind.Floor ? Data.floor == item.id
+                           : item.kind == ShopKind.Room ? RoomSize.id == item.id
                            : Owns(item));
 
         /// <summary>산 뒤 벽지·바닥은 바로 적용합니다.</summary>
@@ -197,6 +199,7 @@ namespace PhotoIdle
             if (item == null || !Owns(item)) return;
             if (item.kind == ShopKind.Wallpaper) Data.wallpaper = item.id;
             else if (item.kind == ShopKind.Floor) Data.floor = item.id;
+            else if (item.kind == ShopKind.Room) Data.room = item.id;
             else return;
             if (notify) { Save(); RoomChanged?.Invoke(); }
         }
@@ -250,16 +253,39 @@ namespace PhotoIdle
                 Debug.LogWarning($"[PhotoIdle] 저장 파일을 읽지 못해 새로 시작합니다: {e.Message}");
             }
 
-            if (Data == null) Data = new SaveData { coins = 300 }; // 시작 코인: 바로 뽑기 체험 가능
+            bool fresh = Data == null;
+            if (Data == null) Data = new SaveData { coins = 300, room = ShopCatalog.DefaultRoom }; // 시작 코인: 바로 뽑기 체험 가능
             if (Data.owned == null) Data.owned = new List<OwnedPhoto>();
             if (Data.shopItems == null) Data.shopItems = new List<string>();
+            MigrateSave(fresh);
             Data.shopItems.RemoveAll(id => ShopCatalog.Get(id) == null);
             if (ShopCatalog.Get(Data.wallpaper) == null) Data.wallpaper = ShopCatalog.DefaultWallpaper;
             if (ShopCatalog.Get(Data.floor) == null) Data.floor = ShopCatalog.DefaultFloor;
+            if (!Owns(ShopCatalog.Get(Data.room))) Data.room = ShopCatalog.DefaultRoom;
             if (Data.placements == null) Data.placements = new List<FurniturePlacement>();
             Data.placements.RemoveAll(p => p == null || ShopCatalog.Get(p.id) == null);
             Data.owned.RemoveAll(o => PhotoCatalog.Get(o.id) == null);
             _owned = Data.owned.ToDictionary(o => o.id);
+        }
+
+        /// <summary>예전 저장 고치기: 왼쪽·오른쪽 창문 → 옮길 수 있는 창문 하나, 방 크기가 없던 저장 → 원래 크기 방.</summary>
+        void MigrateSave(bool fresh)
+        {
+            if (Data.placements == null) Data.placements = new List<FurniturePlacement>();
+            bool right = Data.shopItems.Contains("window_right"), left = Data.shopItems.Contains("window_left");
+            if (right || left)
+            {
+                Data.shopItems.RemoveAll(id => id == "window_right" || id == "window_left");
+                if (!Data.shopItems.Contains("window")) Data.shopItems.Add("window");
+                if (right && left) Data.coins += 2000; // 둘 다 샀으면 하나 값은 돌려줌
+                if (left && !right) Data.placements.Add(new FurniturePlacement { id = "window", c = -1, r = 5, flip = true });
+            }
+            if (string.IsNullOrEmpty(Data.room))
+            {
+                // 방 크기를 팔기 전의 저장은 원래(넓은) 방을 가진 것으로
+                Data.room = fresh ? ShopCatalog.DefaultRoom : ShopCatalog.LegacyRoom;
+                if (!fresh && !Data.shopItems.Contains(ShopCatalog.LegacyRoom)) Data.shopItems.Add(ShopCatalog.LegacyRoom);
+            }
         }
 
         public void Save()
@@ -273,7 +299,7 @@ namespace PhotoIdle
         [ContextMenu("Reset Save Data")]
         public void ResetSave()
         {
-            Data = new SaveData { coins = 300 };
+            Data = new SaveData { coins = 300, room = ShopCatalog.DefaultRoom };
             _owned = new Dictionary<string, OwnedPhoto>();
             PendingOfflineReward = 0;
             Save();

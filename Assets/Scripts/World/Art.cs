@@ -192,6 +192,73 @@ namespace PhotoIdle
             return s;
         }
 
+        /// <summary>
+        /// 상점 '방' 탭 그림: 가장 큰 방(maxW x maxH) 바닥을 옅게 깔고, 그 위에 이 방(w x h)의 바닥과 뒷벽을 그립니다.
+        /// 모든 방 그림이 같은 크기라서 카드끼리 넓이를 바로 비교할 수 있습니다.
+        /// </summary>
+        public static Sprite RoomPreview(int w, int h, int maxW, int maxH)
+        {
+            string key = $"roompreview{w}x{h}_{maxW}x{maxH}";
+            if (Cache.TryGetValue(key, out var s) && s != null) return s;
+
+            const int hw = 12, hh = 6, wallH = 22;          // 칸 하나 = 24x12 픽셀 마름모, 벽 높이 22
+            int X0 = maxH * hw + 1, Y0 = (maxW + maxH) * hh + 1;  // 뒤쪽 꼭짓점 (왼쪽 아래 기준)
+            int tw = (maxW + maxH) * hw + 3, th = Y0 + wallH + 2;
+            var kind = new byte[tw * th];                    // 0 빈칸 1 큰 방 2 바닥 3 오른쪽 벽 4 왼쪽 벽
+            var cellOf = new int[tw * th];
+            for (int y = 0; y < th; y++)
+                for (int x = 0; x < tw; x++)
+                {
+                    float fx = x + 0.5f - X0, fy = Y0 - (y + 0.5f);
+                    float a = fx / hw, b = fy / hh;              // a = c - r, b = c + r
+                    float c = (a + b) * 0.5f, r = (b - a) * 0.5f;
+                    int i = y * tw + x;
+                    if (c >= 0 && r >= 0 && c < w && r < h) { kind[i] = 2; cellOf[i] = (int)c + (int)r; }
+                    else if (c >= 0 && r >= 0 && c < maxW && r < maxH) kind[i] = 1;
+                    else if (fx >= 0 && fx <= w * hw)
+                    {
+                        float e = fx * hh / hw;                   // 오른쪽 뒷벽 밑변 (r = 0), fy 는 아래로 +
+                        if (fy < e && fy >= e - wallH) kind[i] = 3;
+                    }
+                    else if (fx < 0 && fx >= -h * hw)
+                    {
+                        float e = -fx * hh / hw;                  // 왼쪽 뒷벽 밑변 (c = 0)
+                        if (fy < e && fy >= e - wallH) kind[i] = 4;
+                    }
+                }
+
+            var floorA = new Color32(0xF1, 0xE6, 0xCF, 255);
+            var floorB = new Color32(0xE4, 0xD5, 0xB8, 255);
+            var wallR = new Color32(0xD3, 0xCE, 0xC8, 255);
+            var wallL = new Color32(0xB4, 0xAE, 0xA8, 255);
+            var ghost = new Color32(0xFF, 0xFF, 0xFF, 70);
+            var line = new Color32(0x6B, 0x5E, 0x55, 255);
+            var px = new Color32[tw * th];
+            bool Solid(int x, int y) => x >= 0 && y >= 0 && x < tw && y < th && kind[y * tw + x] >= 2;
+            for (int y = 0; y < th; y++)
+                for (int x = 0; x < tw; x++)
+                {
+                    int i = y * tw + x;
+                    switch (kind[i])
+                    {
+                        case 1: px[i] = ghost; break;
+                        case 2: px[i] = cellOf[i] % 2 == 0 ? floorA : floorB; break;
+                        case 3: px[i] = wallR; break;
+                        case 4: px[i] = wallL; break;
+                    }
+                    if (kind[i] >= 2 && (!Solid(x - 1, y) || !Solid(x + 1, y) || !Solid(x, y - 1) || !Solid(x, y + 1)))
+                        px[i] = line;
+                }
+
+            var tex = new Texture2D(tw, th, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            tex.SetPixels32(px);
+            tex.Apply();
+            s = Sprite.Create(tex, new Rect(0, 0, tw, th), new Vector2(0.5f, 0.5f), PPU, 0, SpriteMeshType.FullRect);
+            s.name = key;
+            Cache[key] = s;
+            return s;
+        }
+
         // ───────── 작은 소품 (코드로 그림) ─────────
 
         /// <summary>문자 지도로 작은 도트 그림을 만듭니다. 위 줄부터, ' ' = 투명.</summary>

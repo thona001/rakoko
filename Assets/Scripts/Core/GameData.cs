@@ -55,10 +55,14 @@ namespace PhotoIdle
         public List<string> shopItems = new List<string>();   // 산 가구·벽지·바닥 id
         public string wallpaper = ShopCatalog.DefaultWallpaper;
         public string floor = ShopCatalog.DefaultFloor;
+        public string room = "";   // 방 크기 (상점 '방' 탭). 비어 있으면 예전 저장
         public List<FurniturePlacement> placements = new List<FurniturePlacement>(); // 옮긴 가구 자리
     }
 
-    /// <summary>옮기거나 돌린 가구 한 개의 자리: 뒤쪽 칸 (c, r) 과 좌우 뒤집힘 (90도 돌림).</summary>
+    /// <summary>
+    /// 옮기거나 돌린 가구 한 개의 자리: 뒤쪽 칸 (c, r) 과 좌우 뒤집힘 (90도 돌림).
+    /// 창문은 벽 자리: 오른쪽 뒷벽이면 (c, -1), 왼쪽 뒷벽이면 (-1, r) 이고 flip = 왼쪽 벽.
+    /// </summary>
     [Serializable]
     public class FurniturePlacement
     {

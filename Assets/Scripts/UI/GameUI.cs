@@ -174,13 +174,13 @@ namespace PhotoIdle
             Inset(_dateText.rectTransform, 10, 0, 10, 26);
             UISkin.Icon(clockPanel, "clock", new Vector2(0, 1), new Vector2(10, -14));
 
-            // 하단 버튼
-            var gachaBtn = AddButton(_hudLayer, "사진 뽑기", 40, () => OpenPanel(_gachaPanel), out _, icon: "camera", sfx: Sfx.Open);
-            Place((RectTransform)gachaBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-380, 32), new Vector2(340, 116));
-            var albumBtn = AddButton(_hudLayer, "앨범", 40, () => OpenPanel(_albumPanel), out _, icon: "book", sfx: Sfx.Book);
-            Place((RectTransform)albumBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(380, 32), new Vector2(340, 116));
-            var shopBtn = AddButton(_hudLayer, "상점", 40, () => OpenPanel(_shopPanel), out _, icon: "shop", sfx: Sfx.Open);
-            Place((RectTransform)shopBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 32), new Vector2(340, 116));
+            // 하단 버튼 (왼쪽부터 상점 · 룰렛 · 코코와의 추억)
+            var shopBtn = AddButton(_hudLayer, "상점", 36, () => OpenPanel(_shopPanel), out _, icon: "shop", sfx: Sfx.Open);
+            Place((RectTransform)shopBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-390, 32), new Vector2(360, 116));
+            var gachaBtn = AddButton(_hudLayer, "룰렛", 36, () => OpenPanel(_gachaPanel), out _, icon: "camera", sfx: Sfx.Open);
+            Place((RectTransform)gachaBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 32), new Vector2(360, 116));
+            var albumBtn = AddButton(_hudLayer, "코코와의 추억", 36, () => OpenPanel(_albumPanel), out _, icon: "book", sfx: Sfx.Book);
+            Place((RectTransform)albumBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(390, 32), new Vector2(360, 116));
 
             var tip = AddText(_hudLayer, "Tip", "캐릭터를 눌러보세요!", 26, TextAnchor.LowerLeft, new Color(TextDark.r, TextDark.g, TextDark.b, 0.8f));
             Place(tip.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(28, 24), new Vector2(500, 50));
@@ -188,7 +188,7 @@ namespace PhotoIdle
 
         void BuildGachaPanel()
         {
-            _gachaPanel = CreateModal("GachaPanel", new Vector2(1240, 900), "사진 뽑기", out var win);
+            _gachaPanel = CreateModal("GachaPanel", new Vector2(1240, 900), "룰렛", out var win);
 
             var rates = AddText(win, "Rates",
                 $"N 60% · R 28% · SR 9% · SSR 3%    |    {GM.pityLimit}회 안에 SSR 확정", 28, TextAnchor.UpperCenter, TextDark);
@@ -221,7 +221,7 @@ namespace PhotoIdle
 
         void BuildAlbumPanel()
         {
-            _albumPanel = CreateModal("AlbumPanel", new Vector2(1560, 960), "앨범", out var win);
+            _albumPanel = CreateModal("AlbumPanel", new Vector2(1560, 960), "코코와의 추억", out var win);
 
             var gridBg = NewRect("GridBg", win);
             Place(gridBg, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -84), new Vector2(1500, 576));

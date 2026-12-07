@@ -32,6 +32,8 @@ namespace PhotoIdle
         public MonitorScreen screen;
         /// <summary>길게 눌러 옮기거나 돌릴 수 있는 가구.</summary>
         public bool movable;
+        /// <summary>그림이 여러 장인 가구 (창문 = 벽 블록 4개). 있으면 sr 대신 이것들로 누름·크기를 봅니다.</summary>
+        public SpriteRenderer[] parts;
 
         /// <summary>스탠드 불빛, 모니터 불빛.</summary>
         public Light2D glow;
@@ -62,6 +64,23 @@ namespace PhotoIdle
         /// <summary>월드 좌표가 이 가구 그림의 불투명한 픽셀 위인지.</summary>
         public bool HitTest(Vector2 world)
         {
+            if (parts != null && parts.Length > 0)
+            {
+                foreach (var p in parts) if (HitSprite(p, world)) return true;
+                return false;
+            }
+            return HitSprite(sr, world);
+        }
+
+        /// <summary>그림 색을 바꿉니다 (고름·들어 올림 표시).</summary>
+        public void SetTint(Color c)
+        {
+            if (sr != null) sr.color = c;
+            if (parts != null) foreach (var p in parts) if (p != null) p.color = c;
+        }
+
+        static bool HitSprite(SpriteRenderer sr, Vector2 world)
+        {
             if (sr == null || sr.sprite == null || !sr.enabled) return false;
             var s = sr.sprite;
             Vector2 local = sr.transform.InverseTransformPoint(world);
@@ -90,6 +109,12 @@ namespace PhotoIdle
         {
             get
             {
+                if (parts != null && parts.Length > 0)
+                {
+                    Bounds bb = parts[0].bounds;
+                    foreach (var part in parts) if (part != null) bb.Encapsulate(part.bounds);
+                    return Rect.MinMaxRect(bb.min.x, bb.min.y, bb.max.x, bb.max.y);
+                }
                 if (sr == null || sr.sprite == null) return new Rect(transform.position, Vector2.zero);
                 var s = sr.sprite;
                 if (_visiblePx == null)

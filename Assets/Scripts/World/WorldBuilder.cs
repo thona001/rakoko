@@ -12,8 +12,6 @@ namespace PhotoIdle
     /// </summary>
     public static class WorldBuilder
     {
-        const int RoomW = 10;
-        const int RoomH = 8;
         const int BackWallLevels = 3;   // 뒷벽 높이 (블록 1개 = 16px)
         const int FloorOrder = -32000;
 
@@ -103,6 +101,45 @@ namespace PhotoIdle
         public static bool IsMovable(string item) => TryGetProp(item, out _) && _placed.ContainsKey(item);
         public static bool TryGetPlacement(string item, out Placement pl) => _placed.TryGetValue(item, out pl);
 
+        /// <summary>그 가구를 (c0, r0, flip) 에 놓았을 때 차지하는 칸 (옮기는 동안 바닥 격자에 표시).</summary>
+        public static bool TryMakePlacement(string item, int c0, int r0, bool flip, out Placement pl)
+        {
+            pl = default;
+            if (!TryGetProp(item, out var prop)) return false;
+            pl = MakePlacement(prop, c0, r0, flip);
+            return true;
+        }
+
+        /// <summary>
+        /// 의자를 끄는 동안 강조할 책상 앞 빈 칸들과, 거기 놓을 때 의자가 책상을 보게 하는 방향 (뒤집힘).
+        /// 책상이 없으면 false.
+        /// </summary>
+        public static bool TryGetDeskSeatCells(List<Vector2Int> cells, out bool chairFlip)
+        {
+            cells.Clear();
+            chairFlip = false;
+            if (!_placed.TryGetValue("desk", out var dpl) || !TryGetProp("chair", out var chair)) return false;
+            // 의자 그림 앞면은 NE. 뒤집으면 NW. 책상 앞면의 반대쪽을 보게 합니다
+            var want = Opposite(dpl.front);
+            chairFlip = want != chair.front;
+            foreach (var cell in FrontCells(dpl))
+                if (CanPlace("chair", cell.x, cell.y, chairFlip)) cells.Add(cell);
+            return true;
+        }
+
+        static List<Vector2Int> FrontCells(Placement pl)
+        {
+            var list = new List<Vector2Int>();
+            switch (pl.front)
+            {
+                case Side.SW: for (int c = pl.c0; c < pl.c0 + pl.cols; c++) list.Add(new Vector2Int(c, pl.r0 + pl.rows)); break;
+                case Side.NE: for (int c = pl.c0; c < pl.c0 + pl.cols; c++) list.Add(new Vector2Int(c, pl.r0 - 1)); break;
+                case Side.SE: for (int r = pl.r0; r < pl.r0 + pl.rows; r++) list.Add(new Vector2Int(pl.c0 + pl.cols, r)); break;
+                default: for (int r = pl.r0; r < pl.r0 + pl.rows; r++) list.Add(new Vector2Int(pl.c0 - 1, r)); break;
+            }
+            return list;
+        }
+
         /// <summary>그 가구를 (c0, r0, flip) 에 놓을 수 있는지: 방 안이고 다른 가구와 겹치지 않음.</summary>
         public static bool CanPlace(string item, int c0, int r0, bool flip)
         {
@@ -182,18 +219,105 @@ namespace PhotoIdle
             return null;
         }
 
-        // 창문 (블록 2개 너비, 둘째·셋째 단): 오른쪽 뒷벽 c = 3..4, 왼쪽 뒷벽 r = 5..6
-        static readonly Vector2Int WindowRightWall = new Vector2Int(3, -1);
-        static readonly Vector2Int WindowLeftWall = new Vector2Int(-1, 5);
+        // ───────── 창문: 뒷벽 어디든 (블록 2개 너비, 둘째·셋째 단) ─────────
+
+        /// <summary>창문 자리: 왼쪽 뒷벽(c = -1)이면 r = index..index+1, 오른쪽 뒷벽(r = -1)이면 c = index..index+1.</summary>
+        public struct WallSlot
+        {
+            public bool left;
+            public int index;
+            public WallSlot(bool left, int index) { this.left = left; this.index = index; }
+            public static bool operator ==(WallSlot a, WallSlot b) => a.left == b.left && a.index == b.index;
+            public static bool operator !=(WallSlot a, WallSlot b) => !(a == b);
+            public override bool Equals(object o) => o is WallSlot s && s == this;
+            public override int GetHashCode() => (left ? 1000 : 0) + index;
+        }
+
+        public const string WindowItem = "window";
+        static readonly WallSlot DefaultWindow = new WallSlot(false, 3); // 오른쪽 뒷벽 c = 3..4
+        static WallSlot? _windowPreview;   // 창문을 끄는 동안 미리 보는 자리
+
+        static int WallLength(bool left) => left ? _room.height : _room.width;
+
+        /// <summary>벽 안에 들어오게 고친 자리.</summary>
+        public static WallSlot ClampSlot(bool left, int index) => new WallSlot(left, Mathf.Clamp(index, 0, Mathf.Max(0, WallLength(left) - 2)));
+
+        /// <summary>저장된 창문 자리 (없으면 기본 자리).</summary>
+        public static WallSlot Window
+        {
+            get
+            {
+                var p = GM?.GetPlacement(WindowItem);
+                if (p == null) return ClampSlot(DefaultWindow.left, DefaultWindow.index);
+                return ClampSlot(p.flip, p.flip ? p.r : p.c);
+            }
+        }
+
+        /// <summary>그 자리 창문의 가운데 (월드).</summary>
+        public static Vector2 WindowCenter(WallSlot s)
+        {
+            Vector2 a = s.left ? _room.CellToWorld(-1, s.index) : _room.CellToWorld(s.index, -1);
+            Vector2 b = s.left ? _room.CellToWorld(-1, s.index + 1) : _room.CellToWorld(s.index + 1, -1);
+            return (a + b) * 0.5f + new Vector2(0f, 1.0f);
+        }
+
+        /// <summary>월드 점에서 가장 가까운 창문 자리 (두 뒷벽 모두에서).</summary>
+        public static WallSlot NearestWindowSlot(Vector2 world)
+        {
+            var best = Window;
+            float bestD = float.MaxValue;
+            for (int side = 0; side < 2; side++)
+            {
+                bool left = side == 1;
+                for (int i = 0; i <= WallLength(left) - 2; i++)
+                {
+                    var s = new WallSlot(left, i);
+                    float d = (WindowCenter(s) - world).sqrMagnitude;
+                    if (d < bestD) { bestD = d; best = s; }
+                }
+            }
+            return best;
+        }
+
+        /// <summary>창문을 끄는 동안: 그 자리에 창문이 있는 벽으로 벽만 다시 만듭니다 (null = 저장된 자리).</summary>
+        public static void PreviewWindow(WallSlot? slot)
+        {
+            if (_room == null || _contents == null) return;
+            _windowPreview = slot;
+            if (_walls != null)
+            {
+                _walls.gameObject.SetActive(false);
+                Object.Destroy(_walls.gameObject);
+            }
+            _walls = BuildWalls(_contents, _room, GM != null ? GM.Wallpaper : ShopCatalog.Get(ShopCatalog.DefaultWallpaper));
+        }
+
+        /// <summary>저장할 때 쓰는 자리 (FurniturePlacement 의 c, r, flip).</summary>
+        public static void WindowToPlacement(WallSlot s, out int c, out int r, out bool flip)
+        {
+            c = s.left ? -1 : s.index;
+            r = s.left ? s.index : -1;
+            flip = s.left;
+        }
 
         // 침대 그림(bed.png)에서 잘 때 턱이 놓일 픽셀 (왼쪽 위 기준).
         // make_furniture.ps1 이 알려 주는 이불 윗단 가운데 (56, 38) 에서 얼굴이 이불에 덜 묻히게 조금 위·오른쪽으로
         static readonly Vector2 BedPillowPx = new Vector2(58f, 33f);
 
-        // 침대가 없을 때 졸러 가는 신문지 자리
-        static readonly Vector2Int NewspaperCell = new Vector2Int(5, 4);
+        // 침대가 없을 때 졸러 가는 신문지 자리 (작은 방에서는 안쪽으로)
+        static Vector2Int NewspaperCell => new Vector2Int(Mathf.Min(5, _room.width - 2), Mathf.Min(4, _room.height - 2));
 
-        static Transform _root, _contents;
+        /// <summary>상점에서 고른 방 크기 (칸).</summary>
+        static Vector2Int RoomCells()
+        {
+            var size = GM?.RoomSize;
+            return size != null ? new Vector2Int(size.w, size.h) : new Vector2Int(10, 8);
+        }
+
+        /// <summary>방 가운데가 화면 가운데보다 살짝 아래 (벽이 위로 솟아 있으니).</summary>
+        static void CenterRoom() => _room.origin = -(_room.CellToWorld((_room.width - 1) * 0.5f, (_room.height - 1) * 0.5f) - _room.origin) + new Vector2(0f, -0.75f);
+
+        static Transform _root, _contents, _walls;
         static IsoRoom _room;
         static CharacterWander _hero;
 
@@ -205,8 +329,9 @@ namespace PhotoIdle
             _root = new GameObject("World").transform;
 
             _room = _root.gameObject.AddComponent<IsoRoom>();
-            _room.Init(RoomW, RoomH, Vector2.zero);
-            _room.origin = -_room.Center + new Vector2(0f, -0.75f); // 방 가운데가 화면 가운데보다 살짝 아래 (벽이 위로 솟아 있으니)
+            var cells = RoomCells();
+            _room.Init(cells.x, cells.y, Vector2.zero);
+            CenterRoom();
             _root.gameObject.AddComponent<FurnitureMover>();
 
             SetupCamera();
@@ -229,9 +354,24 @@ namespace PhotoIdle
         {
             if (_room == null) return;
             _hero?.PrepareForRebuild();
+            _windowPreview = null;
             _contents.gameObject.SetActive(false); // 바로 가구 목록에서 빠지게 (Destroy 는 프레임 끝에)
             Object.Destroy(_contents.gameObject);
-            _room.ClearBlocks();
+
+            var cells = RoomCells();
+            if (cells.x != _room.width || cells.y != _room.height)
+            {
+                // 방 크기가 바뀜: 칸 좌표를 새로 잡고, 주인공은 같은 칸(방 안으로 당겨서)에 둡니다
+                Vector2Int heroCell = _hero != null ? _room.WorldToCell(_hero.transform.position) : Vector2Int.zero;
+                _room.Init(cells.x, cells.y, Vector2.zero);
+                CenterRoom();
+                if (_hero != null)
+                {
+                    heroCell = new Vector2Int(Mathf.Clamp(heroCell.x, 0, cells.x - 1), Mathf.Clamp(heroCell.y, 0, cells.y - 1));
+                    _hero.transform.position = _room.CellToWorld(heroCell);
+                }
+            }
+            else _room.ClearBlocks();
             BuildContents();
             _hero?.SetRestSpots(_bed, Has("bed") ? (Vector2Int?)null : NewspaperCell);
             _hero?.ResumeAfterRebuild();
@@ -246,7 +386,7 @@ namespace PhotoIdle
             var wall = GM != null ? GM.Wallpaper : ShopCatalog.Get(ShopCatalog.DefaultWallpaper);
             var floor = GM != null ? GM.Floor : ShopCatalog.Get(ShopCatalog.DefaultFloor);
             BuildFloor(_contents, _room, floor);
-            BuildWalls(_contents, _room, wall);
+            _walls = BuildWalls(_contents, _room, wall);
             _bed = BuildProps(_contents, _room);
         }
 
@@ -304,13 +444,13 @@ namespace PhotoIdle
         public static Sprite WallSprite(ShopItem style, string name = "wall_modern") =>
             Art.LoadRecolored(name, new Vector2(16, 9), style.id, Art.WallMap(style.colorA, style.colorB));
 
-        static void BuildWalls(Transform root, IsoRoom room, ShopItem style)
+        static Transform BuildWalls(Transform root, IsoRoom room, ShopItem style)
         {
             // wall_modern.png (32x34): 아랫면 마름모의 가운데가 (16, 9) 픽셀, 블록 하나 높이 16px
             // wall_modern_base.png: 같은 모양에 흰 걸레받이 (맨 아랫단)
             var sprite = WallSprite(style);
             var baseSprite = WallSprite(style, "wall_modern_base") ?? sprite;
-            if (sprite == null) return;
+            if (sprite == null) return null;
 
             var walls = new GameObject("Walls").transform;
             walls.SetParent(root);
@@ -323,28 +463,49 @@ namespace PhotoIdle
                 WallSprite(style, $"wall_window_{side}_lo_{part}"),
                 WallSprite(style, $"wall_window_{side}_hi_{part}"),
             };
-            bool winRight = Has("window_right"), winLeft = Has("window_left");
-            var winLa = winRight ? Win("L", "a") : null; var winLb = winRight ? Win("L", "b") : null;
-            var winRa = winLeft ? Win("R", "a") : null; var winRb = winLeft ? Win("R", "b") : null;
+            bool hasWindow = Has(WindowItem);
+            var slot = _windowPreview ?? Window;
+            var winParts = new List<SpriteRenderer>();
+            Sprite[] winA = null, winB = null;
+            if (hasWindow)
+            {
+                string side = slot.left ? "R" : "L";
+                winA = Win(side, "a");
+                winB = Win(side, "b");
+            }
 
             // 뒷벽: 오른쪽 위 (r = -1), 왼쪽 위 (c = -1)
             for (int c = -1; c <= W; c++)
             {
-                Sprite[] win = c == WindowRightWall.x ? winLa : c == WindowRightWall.x + 1 ? winLb : null;
-                WallColumn(walls, room, sprite, baseSprite, c, -1, BackWallLevels, win);
+                Sprite[] win = !hasWindow || slot.left ? null : c == slot.index ? winA : c == slot.index + 1 ? winB : null;
+                WallColumn(walls, room, sprite, baseSprite, c, -1, BackWallLevels, win, winParts);
             }
             for (int r = 0; r <= H; r++)
             {
-                Sprite[] win = r == WindowLeftWall.y ? winRa : r == WindowLeftWall.y + 1 ? winRb : null;
-                WallColumn(walls, room, sprite, baseSprite, -1, r, BackWallLevels, win);
+                Sprite[] win = !hasWindow || !slot.left ? null : r == slot.index ? winA : r == slot.index + 1 ? winB : null;
+                WallColumn(walls, room, sprite, baseSprite, -1, r, BackWallLevels, win, winParts);
+            }
+
+            // 창문도 가구처럼 길게 눌러 다른 벽 자리로 옮길 수 있게
+            if (winParts.Count > 0)
+            {
+                var go = new GameObject("Window");
+                go.transform.SetParent(walls);
+                var f = go.AddComponent<Furniture>();
+                f.item = WindowItem;
+                f.use = FurnitureUse.None;
+                f.parts = winParts.ToArray();
+                f.sr = winParts[0];
+                f.movable = true;
             }
 
             // 앞쪽 낮은 벽: 오른쪽 아래 (c = W), 왼쪽 아래 (r = H)
             for (int r = 0; r <= H; r++) WallColumn(walls, room, sprite, baseSprite, W, r, 1, null);
             for (int c = 0; c < W; c++) WallColumn(walls, room, sprite, baseSprite, c, H, 1, null);
+            return walls;
         }
 
-        static void WallColumn(Transform parent, IsoRoom room, Sprite sprite, Sprite baseSprite, int c, int r, int levels, Sprite[] window)
+        static void WallColumn(Transform parent, IsoRoom room, Sprite sprite, Sprite baseSprite, int c, int r, int levels, Sprite[] window, List<SpriteRenderer> windowParts = null)
         {
             Vector2 ground = room.CellToWorld(c, r);
             int baseOrder = IsoRoom.SortOrder(ground.y);
@@ -354,6 +515,7 @@ namespace PhotoIdle
                 if (window != null && k >= 1 && k <= 2 && window[k - 1] != null) s = window[k - 1];
                 var sr = NewSprite(parent, $"Wall_{c}_{r}_{k}", s, ground + new Vector2(0f, k * 0.5f));
                 sr.sortingOrder = baseOrder + k;
+                if (window != null && k >= 1 && k <= 2) windowParts?.Add(sr);
             }
         }
 
@@ -366,7 +528,7 @@ namespace PhotoIdle
             // 가운데 러그 (밟고 지나갈 수 있음)
             if (Has("rug"))
             {
-                var rug = NewSprite(props, "Rug", Art.IsoRug(4, 3, Art.RugStyle.Modern), room.CellToWorld(3, 3));
+                var rug = NewSprite(props, "Rug", Art.IsoRug(4, 3, Art.RugStyle.Modern), room.CellToWorld(Mathf.Min(3, room.width - 4), Mathf.Min(3, room.height - 3)));
                 rug.sortingOrder = FloorOrder + 500;
             }
 

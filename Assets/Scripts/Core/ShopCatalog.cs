@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace PhotoIdle
 {
-    public enum ShopKind { Furniture, Wallpaper, Floor }
+    public enum ShopKind { Furniture, Wallpaper, Floor, Room }
 
     /// <summary>상점 물건 하나. 가구는 정해진 자리에 놓이고, 벽지·바닥은 방 색을 바꿉니다.</summary>
     public class ShopItem
@@ -15,6 +15,8 @@ namespace PhotoIdle
         public Color32 colorA;
         /// <summary>벽지: 그늘진 면(왼쪽 뒷벽) 색.</summary>
         public Color32 colorB;
+        /// <summary>방: 칸 수 (c 방향 w, r 방향 h).</summary>
+        public int w, h;
 
         public bool Free => price <= 0;
     }
@@ -23,6 +25,9 @@ namespace PhotoIdle
     {
         public const string DefaultWallpaper = "wall_gray";
         public const string DefaultFloor = "floor_gray";
+        public const string DefaultRoom = "room_s";
+        /// <summary>예전 저장(방 크기가 없던 때)에 주는 방 = 원래 방 크기.</summary>
+        public const string LegacyRoom = "room_l";
 
         static Color32 C(int rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
 
@@ -32,6 +37,8 @@ namespace PhotoIdle
             new ShopItem { id = id, name = name, kind = ShopKind.Wallpaper, price = price, colorA = C(lit), colorB = C(shade) };
         static ShopItem Fl(string id, string name, int price, int color) =>
             new ShopItem { id = id, name = name, kind = ShopKind.Floor, price = price, colorA = C(color) };
+        static ShopItem R(string id, string name, int price, int w, int h) =>
+            new ShopItem { id = id, name = name, kind = ShopKind.Room, price = price, w = w, h = h, desc = $"{w} x {h} 칸" };
 
         /// <summary>가구 id 는 WorldBuilder 의 놓을 자리와 맞아야 합니다.</summary>
         public static readonly List<ShopItem> All = new List<ShopItem>
@@ -41,8 +48,7 @@ namespace PhotoIdle
             F("chair",        "의자",          600,  "푹신한 민트 방석 의자"),
             F("rug",          "러그",          900,  "방 가운데 까는 파란 러그"),
             F("lamp",         "버섯 스탠드",   1500, "침대 머리맡 협탁과 은은한 조명"),
-            F("window_right", "창문 (오른쪽)", 2000, "오른쪽 벽에 큰 창문"),
-            F("window_left",  "창문 (왼쪽)",   2000, "왼쪽 벽에 큰 창문"),
+            F("window",       "창문",          2000, "벽 어디든 옮겨 달 수 있는 큰 창문"),
             F("bookshelf",    "책장",          3000, "왼쪽 벽에 붙이는 책장"),
             F("desk",         "컴퓨터 책상",   3500, "레트로 모니터가 놓인 책상"),
             F("bed",          "침대",          6000, "이제 신문지 말고 침대에서 자요"),
@@ -61,6 +67,10 @@ namespace PhotoIdle
             Fl("floor_mint",   "민트 마루",   1500, 0xE1EEE6),
             Fl("floor_sky",    "하늘 카펫",   1500, 0xD7E3ED),
             Fl("floor_pink",   "분홍 카펫",   1800, 0xF6E4E1),
+
+            R(DefaultRoom, "작은 방",  0,     7, 6),
+            R("room_m",    "보통 방",  4000,  8, 7),
+            R(LegacyRoom,  "넓은 방",  10000, 10, 8),
         };
 
         static Dictionary<string, ShopItem> _byId;

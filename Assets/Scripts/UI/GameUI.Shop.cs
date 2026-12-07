@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace PhotoIdle
 {
-    /// <summary>상점 창: 가구 / 벽지 / 바닥 탭. 방치 보상(코인)으로 사서 방을 꾸밉니다.</summary>
+    /// <summary>상점 창: 가구 / 벽지 / 바닥 / 방(크기) 탭. 방치 보상(코인)으로 사서 방을 꾸밉니다.</summary>
     public partial class GameUI
     {
         class ShopCard
@@ -14,10 +14,10 @@ namespace PhotoIdle
             public Text buyLabel, status;
         }
 
-        static readonly string[] ShopTabNames = { "가구", "벽지", "바닥" };
+        static readonly string[] ShopTabNames = { "가구", "벽지", "바닥", "방" }; // ShopKind 순서
 
         ShopKind _shopTab = ShopKind.Furniture;
-        readonly Button[] _shopTabs = new Button[3];
+        readonly Button[] _shopTabs = new Button[4];
         RectTransform _shopGrid;
         Text _shopInfo;
         readonly List<ShopCard> _shopCards = new List<ShopCard>();
@@ -26,11 +26,11 @@ namespace PhotoIdle
         {
             _shopPanel = CreateModal("ShopPanel", new Vector2(1500, 930), "상점", out var win);
 
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < _shopTabs.Length; i++)
             {
                 var kind = (ShopKind)i;
                 _shopTabs[i] = AddButton(win, ShopTabNames[i], 34, () => ShowShopTab(kind), out _, sfx: Sfx.Tick);
-                Place((RectTransform)_shopTabs[i].transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2((i - 1) * 250, -76), new Vector2(230, 92));
+                Place((RectTransform)_shopTabs[i].transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2((i - 1.5f) * 250, -76), new Vector2(230, 92));
             }
 
             var bg = NewRect("GridBg", win);
@@ -53,15 +53,15 @@ namespace PhotoIdle
         void ShowShopTab(ShopKind kind)
         {
             _shopTab = kind;
-            for (int i = 0; i < 3; i++) SetButtonPeach(_shopTabs[i], i == (int)kind); // 고른 탭은 복숭아색
+            for (int i = 0; i < _shopTabs.Length; i++) SetButtonPeach(_shopTabs[i], i == (int)kind); // 고른 탭은 복숭아색
 
             foreach (Transform child in _shopGrid) Destroy(child.gameObject);
             _shopCards.Clear();
             foreach (var item in ShopCatalog.OfKind(kind)) _shopCards.Add(CreateShopCard(item));
 
-            _shopInfo.text = kind == ShopKind.Furniture
-                ? "가구를 길게 누르면 옮기거나 돌릴 수 있어요. 침대를 사면 신문지 대신 침대에서 자요!"
-                : "산 색은 언제든 다시 '적용'해서 바꿀 수 있어요.";
+            _shopInfo.text = kind == ShopKind.Furniture ? "가구를 길게 누르면 옮기거나 돌릴 수 있어요. 창문은 벽을 따라 옮겨져요!"
+                           : kind == ShopKind.Room ? "방이 넓어지면 가구를 더 넉넉하게 놓을 수 있어요. 산 방은 언제든 다시 '적용'할 수 있어요."
+                           : "산 색은 언제든 다시 '적용'해서 바꿀 수 있어요.";
             RefreshShop();
         }
 
@@ -88,7 +88,7 @@ namespace PhotoIdle
                 img.sizeDelta = size * scale;
             }
 
-            var name = AddText(rt, "Name", item.name, 28, TextAnchor.MiddleCenter, TextDark);
+            var name = AddText(rt, "Name", item.kind == ShopKind.Room ? $"{item.name} {item.w}x{item.h}" : item.name, 28, TextAnchor.MiddleCenter, TextDark);
             name.rectTransform.anchorMin = new Vector2(0, 0.33f); name.rectTransform.anchorMax = new Vector2(1, 0.45f);
 
             card.buy = AddButton(rt, FormatNum(item.price), 30, () => BuyItem(item), out card.buyLabel, icon: "coin", sfx: null);
@@ -110,6 +110,10 @@ namespace PhotoIdle
             {
                 case ShopKind.Wallpaper: return WorldBuilder.WallSprite(item);
                 case ShopKind.Floor: return WorldBuilder.FloorSprite(item);
+                case ShopKind.Room:
+                    int maxW = 0, maxH = 0;
+                    foreach (var r in ShopCatalog.OfKind(ShopKind.Room)) { maxW = Mathf.Max(maxW, r.w); maxH = Mathf.Max(maxH, r.h); }
+                    return Art.RoomPreview(item.w, item.h, maxW, maxH);
             }
             if (item.id.StartsWith("window")) return UISkin.Get("icon_window");
             return WorldBuilder.PreviewSprite(item.id);
