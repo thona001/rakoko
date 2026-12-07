@@ -26,7 +26,7 @@ namespace PhotoIdle
 
         // 가구를 쓰는 중인 상태
         Furniture _seat;                       // 앉아 있는 의자/책상
-        Light2D _screenLight;                  // 켜 둔 모니터 불빛
+        // (모니터 화면은 아래 "타자 치기" 의 _screen)
         SpriteRenderer _can;                   // 물뿌리개
         readonly List<(Transform t, Vector2 v)> _drops = new List<(Transform, Vector2)>();
         Transform _bouncing;                   // 물 준 뒤 통통 튀는 화분
@@ -281,22 +281,24 @@ namespace PhotoIdle
 
             if (computer)
             {
-                _screenLight = f.glow;
-                if (_screenLight == null)
-                    foreach (var o in Furniture.All) if (o.item == "desk") _screenLight = o.glow;
-                if (_screenLight != null) _screenLight.enabled = true;
+                _screen = f.screen;
+                if (_screen == null)
+                    foreach (var o in Furniture.All) if (o.item == "desk") _screen = o.screen;
+                _screen?.SetOn(true);
+                _typing = true;
+                _keyVariant = 0;
+                _nextKey = Time.time + 0.4f;
             }
 
-            float until = Time.time + (computer ? Random.Range(10f, 14f) : Random.Range(5f, 7f));
+            float until = Time.time + (computer ? Random.Range(12f, 16f) : Random.Range(5f, 7f));
             GameUI.I?.ShowBubble(transform, computer ? "컴퓨터 하자~" : "의자 편하다~", 1.6f);
             float nextLine = Time.time + 2.5f;
             while (Time.time < until)
             {
-                if (_screenLight != null) _screenLight.intensity = 0.25f + Mathf.PerlinNoise(Time.time * 3f, 0f) * 0.15f; // 화면 깜빡임
+                if (computer) TypeTick();
                 if (computer && Time.time >= nextLine)
                 {
                     GameUI.I?.ShowBubble(transform, ComputerLines[Random.Range(0, ComputerLines.Length)], 2f);
-                    if (Random.value < 0.5f) AudioManager.Play(Sfx.Tick, 0.5f);
                     nextLine = Time.time + Random.Range(3f, 4.5f);
                 }
                 yield return null;
@@ -416,7 +418,9 @@ namespace PhotoIdle
                 transform.position = room.CellToWorld(_seat.standCell);
                 _seat = null;
             }
-            if (_screenLight != null) { _screenLight.enabled = false; _screenLight = null; }
+            if (_screen != null) { _screen.SetOn(false); _screen = null; }
+            _typing = false;
+            _keyVariant = 0;
             if (_can != null) { Destroy(_can.gameObject); _can = null; }
             foreach (var (t, _) in _drops) if (t != null) Destroy(t.gameObject);
             _drops.Clear();
@@ -453,10 +457,117 @@ namespace PhotoIdle
             {
                 _breathTime += Time.deltaTime;
                 body.sortingOrder = _seat.seatOrder; // 방석 위, 등받이 뒤
-                body.sprite = Seated(sprites.Breathing(_seat.faceDir, _breathTime));
+                var s = sprites.Breathing(_seat.faceDir, _breathTime);
+                if (_typing) s = Typing(s, _keyVariant);
+                body.sprite = Seated(s);
+                return true;
+            }
+            if (_typing && sprites != null) // 의자 없이 서서 컴퓨터
+            {
+                _breathTime += Time.deltaTime;
+                body.sortingOrder = IsoRoom.SortOrder(transform.position.y);
+                body.sprite = Typing(sprites.Breathing(_dir, _breathTime), _keyVariant);
                 return true;
             }
             return false;
+        }
+
+        // ───────── 타자 치기 ─────────
+
+        bool _typing;
+        int _keyVariant;   // 0: 팔 내림, 1: 손을 키보드에 올림, 2·3: 왼손/오른손 번갈아 누름
+        float _nextKey;
+        MonitorScreen _screen;
+
+        /// <summary>컴퓨터 쓰는 동안 매 프레임: 화면이 타자 장면이면 양손을 번갈아 누르고, 가끔 쉽니다.</summary>
+        void TypeTick()
+        {
+            if (_screen != null && !_screen.WantsTyping) { _keyVariant = 1; return; } // 방송 보는 중: 손은 키보드 위에 가만히
+            if (Time.time < _nextKey) return;
+            if (Random.value < 0.08f)
+            {
+                _keyVariant = 1; // 잠깐 생각
+                _nextKey = Time.time + Random.Range(0.6f, 1.3f);
+                return;
+            }
+            _keyVariant = _keyVariant == 2 ? 3 : 2;
+            _screen?.Keystroke();
+            if (Random.value < 0.35f) AudioManager.Play(Sfx.Tick, 0.18f); // 타닥
+            _nextKey = Time.time + Random.Range(0.1f, 0.22f);
+        }
+
+        // 주인공 북동쪽(뒷모습) 그림 80x100 기준, 위에서부터 센 줄. 이 줄 아래 팔(아래팔·손)을 지우면 팔을 앞으로 뻗은 것처럼 보임
+        const int ArmTexW = 80, ArmTexH = 100;
+        static readonly RectInt RightArm = new RectInt(46, 0, 14, 83); // x 46..59
+        static readonly RectInt LeftArm = new RectInt(31, 0, 8, 77);   // x 31..38
+        static readonly Color32 ArmOutline = new Color32(140, 30, 60, 255);
+
+        static readonly Dictionary<(Sprite, int), Sprite> _typingFrames = new Dictionary<(Sprite, int), Sprite>();
+
+        /// <summary>타자 치는 팔 모양. 0 이면 그대로, 1~3 은 팔꿈치 아래를 지운 높이가 다름 (오른팔, 왼팔).</summary>
+        static Sprite Typing(Sprite s, int variant)
+        {
+            if (s == null || variant <= 0) return s;
+            if (_typingFrames.TryGetValue((s, variant), out var c) && c != null) return c;
+            var r = s.rect;
+            if ((int)r.width != ArmTexW || (int)r.height != ArmTexH || !s.texture.isReadable) return s;
+
+            int rCut = variant == 2 ? 63 : variant == 3 ? 70 : 68;
+            int lCut = variant == 2 ? 70 : variant == 3 ? 64 : 68;
+            var px = s.texture.GetPixels32();
+            int tw = s.texture.width;
+            var outPx = new Color32[ArmTexW * ArmTexH];
+            for (int y = 0; y < ArmTexH; y++)
+                for (int x = 0; x < ArmTexW; x++)
+                    outPx[y * ArmTexW + x] = px[((int)r.y + y) * tw + (int)r.x + x];
+
+            CutArm(outPx, RightArm.xMin, RightArm.xMax - 1, rCut, RightArm.yMax - 1);
+            CutArm(outPx, LeftArm.xMin, LeftArm.xMax - 1, lCut, LeftArm.yMax - 1);
+
+            var tex = new Texture2D(ArmTexW, ArmTexH, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            tex.SetPixels32(outPx);
+            tex.Apply(false, true);
+            c = Sprite.Create(tex, new Rect(0, 0, ArmTexW, ArmTexH), new Vector2(s.pivot.x / ArmTexW, s.pivot.y / ArmTexH), s.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+            c.name = s.name + "_type" + variant;
+            _typingFrames[(s, variant)] = c;
+            return c;
+        }
+
+        static bool IsArm(Color32 c) => c.a > 0 && c.r > 90 && c.r >= c.b;
+        static bool IsDark(Color32 c) => c.a > 0 && c.r < 80 && c.g < 80;
+
+        /// <summary>위에서 센 줄 cutTop..bottomTop 의 팔 픽셀을 지웁니다. 몸통과 겹친 곳은 옆의 옷 색으로 메우고, 잘린 끝에 테두리를 그림.</summary>
+        static void CutArm(Color32[] px, int x0, int x1, int cutTop, int bottomTop)
+        {
+            Color32 Get(int x, int yTop) => px[(ArmTexH - 1 - yTop) * ArmTexW + x];
+            void Put(int x, int yTop, Color32 c) => px[(ArmTexH - 1 - yTop) * ArmTexW + x] = c;
+
+            for (int y = cutTop; y <= bottomTop; y++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    if (!IsArm(Get(x, y))) continue;
+                    Color32 fill = default, left = default;
+                    bool darkL = false, darkR = false;
+                    for (int k = 1; k < 10 && x - k >= 0; k++)
+                    {
+                        var l = Get(x - k, y);
+                        if (l.a == 0) break;
+                        if (!IsArm(l)) { if (IsDark(l)) { darkL = true; left = l; } break; }
+                    }
+                    for (int k = 1; k < 10 && x + k < ArmTexW; k++)
+                    {
+                        var rr = Get(x + k, y);
+                        if (rr.a == 0) break;
+                        if (!IsArm(rr)) { darkR = IsDark(rr); break; }
+                    }
+                    if (darkL && darkR) fill = left; // 몸통 안쪽이면 옷 색
+                    Put(x, y, fill);
+                }
+            for (int x = x0; x <= x1; x++)
+            {
+                var c = Get(x, cutTop - 1);
+                if (IsArm(c) && c.g > 120) Put(x, cutTop - 1, ArmOutline);
+            }
         }
     }
 }

@@ -327,6 +327,9 @@ namespace PhotoIdle
                 // 모니터 불빛 (쓸 때만 켜짐)
                 desk.glow = PointLight(desk.transform, room.CellToWorld(1.2f, 0f) + new Vector2(0f, 0.75f), new Color(0.75f, 0.88f, 1f), 1.3f, 0.3f);
                 desk.glow.enabled = false;
+                // 모니터 화면 (쓸 때 코딩 / 방송 / 채팅 화면이 나옴)
+                desk.screen = MonitorScreen.Create(desk.sr, desk.glow);
+                if (chair != null) chair.screen = desk.screen;
             }
             return bed;
         }
