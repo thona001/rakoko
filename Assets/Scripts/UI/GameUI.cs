@@ -19,12 +19,14 @@ namespace PhotoIdle
         public static GameUI I { get; private set; }
 
         // ─── 스타일 ───
-        // 방 그림(CatRoomFree 색)에 맞춘 먼지 낀 남색·파랑 + 복숭아빛 테두리
-        static readonly Color PanelColor  = new Color32(0x49, 0x65, 0x7D, 0xF0);
-        static readonly Color FrameColor  = new Color32(0xF3, 0xD5, 0xB9, 0xFF);
-        static readonly Color ButtonColor = new Color32(0x67, 0x8B, 0xAA, 0xFF);
-        static readonly Color TextLight   = new Color32(0xFE, 0xFB, 0xEC, 0xFF);
-        static readonly Color TextDark    = new Color32(0x3A, 0x52, 0x67, 0xFF);
+        // 판·버튼은 도트 그림(UISkin): 크림 종이 판 + 파랑 버튼 + 복숭아 리본 (CatRoomFree 색)
+        static readonly Color TextLight   = new Color32(0xFE, 0xFB, 0xEC, 0xFF); // 파랑 버튼 위 글자
+        static readonly Color TextDark    = new Color32(0x3A, 0x52, 0x67, 0xFF); // 크림 판 위 글자
+        static readonly Color TextSoft    = new Color32(0x83, 0x70, 0x6D, 0xFF); // 보조 글자 (모브)
+        static readonly Color TextAccent  = new Color32(0x9C, 0x6A, 0x57, 0xFF); // 강조 (진한 복숭아)
+        static readonly Color TextTitle   = new Color32(0x75, 0x4F, 0x41, 0xFF); // 리본 위 제목
+        static readonly Color TextOff     = new Color32(0x98, 0x95, 0x8C, 0xFF); // 꺼진 버튼 글자
+        static readonly Color DimColor    = new Color32(0x3A, 0x52, 0x67, 0x99);
 
         static Font _font;
         public static Font UIFont
@@ -40,6 +42,7 @@ namespace PhotoIdle
 
         GameManager GM => GameManager.I;
 
+        Canvas _canvas;
         RectTransform _bubbleLayer, _hudLayer, _popupLayer;
         Text _coinText, _cpsText, _pityText;
         Text _clockText, _dateText;
@@ -78,7 +81,7 @@ namespace PhotoIdle
             I = this;
             EnsureEventSystem();
 
-            var canvas = gameObject.AddComponent<Canvas>();
+            var canvas = _canvas = gameObject.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             var scaler = gameObject.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -131,33 +134,37 @@ namespace PhotoIdle
         {
             // 좌상단: 코인
             var coinPanel = NewRect("CoinPanel", _hudLayer);
-            Place(coinPanel, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -24), new Vector2(520, 140));
-            AddFramedImage(coinPanel, PanelColor);
-            _coinText = AddText(coinPanel, "Coins", "", 52, TextAnchor.UpperLeft, FrameColor);
-            Inset(_coinText.rectTransform, 28, 14, 28, 0);
-            _cpsText = AddText(coinPanel, "Cps", "", 30, TextAnchor.LowerLeft, TextLight);
-            Inset(_cpsText.rectTransform, 28, 0, 28, 16);
+            Place(coinPanel, new Vector2(0, 1), new Vector2(0, 1), new Vector2(28, -28), new Vector2(500, 148));
+            AddPanel(coinPanel);
+            UISkin.Icon(coinPanel, "coin", new Vector2(0, 1), new Vector2(62, -54));
+            _coinText = AddText(coinPanel, "Coins", "", 52, TextAnchor.MiddleLeft, TextDark);
+            Place(_coinText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(110, -16), new Vector2(370, 76));
+            _cpsText = AddText(coinPanel, "Cps", "", 26, TextAnchor.MiddleLeft, TextSoft);
+            Place(_cpsText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(32, -92), new Vector2(450, 36));
 
             // 우상단: 천장
             var pityPanel = NewRect("PityPanel", _hudLayer);
-            Place(pityPanel, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-24, -24), new Vector2(440, 80));
-            AddFramedImage(pityPanel, PanelColor);
-            _pityText = AddText(pityPanel, "Pity", "", 30, TextAnchor.MiddleCenter, TextLight);
+            Place(pityPanel, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-28, -28), new Vector2(440, 96));
+            AddPanel(pityPanel);
+            UISkin.Icon(pityPanel, "star", new Vector2(0, 0.5f), new Vector2(54, 4));
+            _pityText = AddText(pityPanel, "Pity", "", 30, TextAnchor.MiddleCenter, TextDark);
+            Inset(_pityText.rectTransform, 92, 0, 20, 8);
 
-            // 상단 가운데: 시계 (기기의 현재 시각)
+            // 상단 가운데: 시계 (기기의 현재 시각). 시계 아이콘은 모서리에 붙인 스티커처럼
             var clockPanel = NewRect("ClockPanel", _hudLayer);
-            Place(clockPanel, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -24), new Vector2(340, 120));
-            AddFramedImage(clockPanel, PanelColor);
-            _clockText = AddText(clockPanel, "Time", "", 50, TextAnchor.UpperCenter, FrameColor);
-            Inset(_clockText.rectTransform, 10, 10, 10, 0);
-            _dateText = AddText(clockPanel, "Date", "", 26, TextAnchor.LowerCenter, TextLight);
-            Inset(_dateText.rectTransform, 10, 0, 10, 14);
+            Place(clockPanel, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -28), new Vector2(340, 136));
+            AddPanel(clockPanel);
+            _clockText = AddText(clockPanel, "Time", "", 50, TextAnchor.UpperCenter, TextDark);
+            Inset(_clockText.rectTransform, 10, 14, 10, 0);
+            _dateText = AddText(clockPanel, "Date", "", 26, TextAnchor.LowerCenter, TextSoft);
+            Inset(_dateText.rectTransform, 10, 0, 10, 26);
+            UISkin.Icon(clockPanel, "clock", new Vector2(0, 1), new Vector2(10, -14));
 
             // 하단 버튼
-            var gachaBtn = AddButton(_hudLayer, "사진 뽑기", 40, () => OpenPanel(_gachaPanel), out _);
-            Place((RectTransform)gachaBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-190, 36), new Vector2(340, 110));
-            var albumBtn = AddButton(_hudLayer, "앨범", 40, () => OpenPanel(_albumPanel), out _);
-            Place((RectTransform)albumBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(190, 36), new Vector2(340, 110));
+            var gachaBtn = AddButton(_hudLayer, "사진 뽑기", 40, () => OpenPanel(_gachaPanel), out _, icon: "camera");
+            Place((RectTransform)gachaBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-190, 32), new Vector2(340, 116));
+            var albumBtn = AddButton(_hudLayer, "앨범", 40, () => OpenPanel(_albumPanel), out _, icon: "book");
+            Place((RectTransform)albumBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(190, 32), new Vector2(340, 116));
 
             var tip = AddText(_hudLayer, "Tip", "캐릭터를 눌러보세요!", 26, TextAnchor.LowerLeft, new Color(TextDark.r, TextDark.g, TextDark.b, 0.8f));
             Place(tip.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(28, 24), new Vector2(500, 50));
@@ -168,14 +175,18 @@ namespace PhotoIdle
             _gachaPanel = CreateModal("GachaPanel", new Vector2(1240, 900), "사진 뽑기", out var win);
 
             var rates = AddText(win, "Rates",
-                $"N 60% · R 28% · SR 9% · SSR 3%    |    {GM.pityLimit}회 안에 SSR 확정", 28, TextAnchor.UpperCenter, TextLight);
-            Place(rates.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -100), new Vector2(1100, 44));
+                $"N 60% · R 28% · SR 9% · SSR 3%    |    {GM.pityLimit}회 안에 SSR 확정", 28, TextAnchor.UpperCenter, TextDark);
+            Place(rates.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -84), new Vector2(1100, 44));
 
-            _gachaPity = AddText(win, "Pity", "", 26, TextAnchor.UpperCenter, FrameColor);
-            Place(_gachaPity.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -146), new Vector2(1100, 40));
+            _gachaPity = AddText(win, "Pity", "", 26, TextAnchor.UpperCenter, TextAccent);
+            Place(_gachaPity.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -128), new Vector2(1100, 40));
+
+            var resultsBg = NewRect("ResultsBg", win);
+            Place(resultsBg, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -176), new Vector2(1180, 540));
+            UISkin.Sliced(resultsBg.gameObject, "slot");
 
             _resultGrid = NewRect("Results", win);
-            Place(_resultGrid, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -200), new Vector2(1160, 520));
+            Place(_resultGrid, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -196), new Vector2(1160, 520));
             var grid = _resultGrid.gameObject.AddComponent<GridLayoutGroup>();
             grid.cellSize = new Vector2(200, 250);
             grid.spacing = new Vector2(16, 16);
@@ -183,21 +194,25 @@ namespace PhotoIdle
             grid.constraintCount = 5;
             grid.childAlignment = TextAnchor.UpperCenter;
 
-            _gachaInfo = AddText(win, "Info", "버튼을 눌러 사진을 뽑아보세요!", 30, TextAnchor.MiddleCenter, TextLight);
-            Place(_gachaInfo.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 150), new Vector2(1100, 50));
+            _gachaInfo = AddText(win, "Info", "버튼을 눌러 사진을 뽑아보세요!", 30, TextAnchor.MiddleCenter, TextDark);
+            Place(_gachaInfo.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 142), new Vector2(1100, 50));
 
             _draw1Btn = AddButton(win, "1회 뽑기", 34, () => DoDraw(1), out _draw1Label);
-            Place((RectTransform)_draw1Btn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-220, 36), new Vector2(400, 100));
-            _draw10Btn = AddButton(win, "10회 뽑기", 34, () => DoDraw(10), out _draw10Label);
-            Place((RectTransform)_draw10Btn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(220, 36), new Vector2(400, 100));
+            Place((RectTransform)_draw1Btn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-220, 32), new Vector2(400, 112));
+            _draw10Btn = AddButton(win, "10회 뽑기", 34, () => DoDraw(10), out _draw10Label, peach: true);
+            Place((RectTransform)_draw10Btn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(220, 32), new Vector2(400, 112));
         }
 
         void BuildAlbumPanel()
         {
             _albumPanel = CreateModal("AlbumPanel", new Vector2(1560, 960), "앨범", out var win);
 
+            var gridBg = NewRect("GridBg", win);
+            Place(gridBg, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -84), new Vector2(1500, 576));
+            UISkin.Sliced(gridBg.gameObject, "slot");
+
             var gridRt = NewRect("Grid", win);
-            Place(gridRt, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -110), new Vector2(1480, 540));
+            Place(gridRt, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -102), new Vector2(1480, 540));
             var grid = gridRt.gameObject.AddComponent<GridLayoutGroup>();
             grid.cellSize = new Vector2(220, 260);
             grid.spacing = new Vector2(20, 20);
@@ -215,24 +230,32 @@ namespace PhotoIdle
                 _albumCards.Add(card);
             }
 
-            _albumSummary = AddText(win, "Summary", "", 28, TextAnchor.UpperLeft, TextLight);
-            Place(_albumSummary.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(50, 30), new Vector2(700, 270));
+            // 아래: 보유 효과 합계(왼쪽) · 고른 사진 설명(오른쪽), 각각 파인 칸 안에
+            var sumBox = NewRect("SummaryBox", win);
+            Place(sumBox, new Vector2(0, 0), new Vector2(0, 0), new Vector2(30, 36), new Vector2(740, 256));
+            UISkin.Sliced(sumBox.gameObject, "slot");
+            _albumSummary = AddText(sumBox, "Summary", "", 26, TextAnchor.UpperLeft, TextDark);
+            Inset(_albumSummary.rectTransform, 24, 20, 20, 16);
 
-            _albumDetail = AddText(win, "Detail", "사진을 눌러 효과를 확인하세요.", 28, TextAnchor.UpperLeft, FrameColor);
-            Place(_albumDetail.rectTransform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-50, 30), new Vector2(700, 270));
+            var detailBox = NewRect("DetailBox", win);
+            Place(detailBox, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-30, 36), new Vector2(740, 256));
+            UISkin.Sliced(detailBox.gameObject, "slot");
+            _albumDetail = AddText(detailBox, "Detail", "사진을 눌러 효과를 확인하세요.", 26, TextAnchor.UpperLeft, TextAccent);
+            Inset(_albumDetail.rectTransform, 24, 20, 20, 16);
         }
 
         void BuildOfflinePopup()
         {
-            _offlinePopup = CreateModal("OfflinePopup", new Vector2(900, 460), "다녀오셨어요!", out var win, showClose: false);
-            _offlineText = AddText(win, "Text", "", 36, TextAnchor.MiddleCenter, TextLight);
-            Inset(_offlineText.rectTransform, 40, 110, 40, 150);
+            _offlinePopup = CreateModal("OfflinePopup", new Vector2(900, 480), "다녀오셨어요!", out var win, showClose: false);
+            UISkin.Icon(win, "coin", new Vector2(0.5f, 1), new Vector2(0, -104));
+            _offlineText = AddText(win, "Text", "", 34, TextAnchor.MiddleCenter, TextDark);
+            Inset(_offlineText.rectTransform, 40, 140, 40, 160);
             var claim = AddButton(win, "받기", 38, () =>
             {
                 GM.ClaimOfflineReward();
                 _offlinePopup.SetActive(false);
-            }, out _);
-            Place((RectTransform)claim.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 36), new Vector2(320, 100));
+            }, out _, peach: true);
+            Place((RectTransform)claim.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 36), new Vector2(320, 112));
         }
 
         // ───────────────────────── 갱신 ─────────────────────────
@@ -260,7 +283,7 @@ namespace PhotoIdle
         void RefreshHud()
         {
             if (GM == null) return;
-            _coinText.text = $"코인 {FormatNum(GM.Data.coins)}";
+            _coinText.text = FormatNum(GM.Data.coins);
             _cpsText.text = $"초당 +{FormatRate(GM.CoinsPerSec)}   (탭 +{FormatNum(GM.TapReward)})";
             string pity = $"SSR 확정까지 {GM.pityLimit - GM.Data.pity}회";
             _pityText.text = pity;
@@ -272,6 +295,8 @@ namespace PhotoIdle
             bool revealing = _revealCo != null;
             _draw1Btn.interactable = !revealing && GM.CanDraw(1);
             _draw10Btn.interactable = !revealing && GM.CanDraw(10);
+            _draw1Label.color = _draw1Btn.interactable ? TextLight : TextOff;
+            _draw10Label.color = _draw10Btn.interactable ? TextLight : TextOff;
         }
 
         void RefreshAlbum()
@@ -352,7 +377,7 @@ namespace PhotoIdle
                 yield return new WaitForSecondsRealtime(r.def.rarity >= Rarity.SR ? 0.35f : 0.06f);
             }
 
-            _gachaInfo.text = $"{results.Count}장 획득 · 새 사진 {newCount}장" + (ssr > 0 ? " · <color=#FFD040>SSR 등장!</color>" : "");
+            _gachaInfo.text = $"{results.Count}장 획득 · 새 사진 {newCount}장" + (ssr > 0 ? " · <color=#C27C4E>SSR 등장!</color>" : "");
             _revealCo = null;
             RefreshHud();
         }
@@ -365,10 +390,19 @@ namespace PhotoIdle
             {
                 var rt = NewRect("Bubble", _bubbleLayer);
                 rt.pivot = new Vector2(0.5f, 0f);
-                var img = AddFramedImage(rt, new Color(1f, 0.98f, 0.93f, 0.96f), PanelColor);
+                var img = UISkin.Sliced(rt.gameObject, "bubble");
                 img.raycastTarget = false;
                 var layout = rt.gameObject.AddComponent<HorizontalLayoutGroup>();
-                layout.padding = new RectOffset(22, 22, 10, 10);
+                layout.padding = new RectOffset(24, 24, 12, 14);
+
+                // 아래로 뾰족한 꼬리: 맨 윗줄이 말풍선 아래 테두리를 덮어 이어지게 1픽셀(4단위) 겹칩니다
+                var tail = NewRect("Tail", rt);
+                tail.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                var tailImg = tail.gameObject.AddComponent<Image>();
+                tailImg.sprite = UISkin.Get("bubble_tail");
+                tailImg.raycastTarget = false;
+                Place(tail, new Vector2(0.5f, 0), new Vector2(0.5f, 1), new Vector2(0, UISkin.PixelScale),
+                    tailImg.sprite != null ? tailImg.sprite.rect.size * UISkin.PixelScale : Vector2.zero);
                 layout.childControlWidth = layout.childControlHeight = true;
                 layout.childForceExpandWidth = layout.childForceExpandHeight = false;
                 var fitter = rt.gameObject.AddComponent<ContentSizeFitter>();
@@ -413,7 +447,8 @@ namespace PhotoIdle
             {
                 if (!b.rt.gameObject.activeSelf) continue;
                 if (b.target == null || Time.time > b.until) { b.rt.gameObject.SetActive(false); continue; }
-                b.rt.position = cam.WorldToScreenPoint(b.target.position + Vector3.up * (CharacterWander.HeadHeight + 0.15f));
+                b.rt.position = cam.WorldToScreenPoint(b.target.position + Vector3.up * (CharacterWander.HeadHeight + 0.15f))
+                                + Vector3.up * (20f * _canvas.scaleFactor); // 꼬리 길이만큼 위로
             }
 
             for (int i = _floaters.Count - 1; i >= 0; i--)
@@ -433,13 +468,13 @@ namespace PhotoIdle
         {
             var rt = NewRect("Card", parent);
             var card = new Card { go = rt.gameObject };
-            card.frame = rt.gameObject.AddComponent<Image>();
+            card.frame = UISkin.Sliced(rt.gameObject, "card"); // 흰 틀에 등급 색을 곱해 물들임
 
             var photoRt = NewRect("Photo", rt);
-            photoRt.anchorMin = new Vector2(0f, 0.3f);
+            photoRt.anchorMin = new Vector2(0f, 0.33f);
             photoRt.anchorMax = new Vector2(1f, 1f);
-            photoRt.offsetMin = new Vector2(10, 0);
-            photoRt.offsetMax = new Vector2(-10, -10);
+            photoRt.offsetMin = new Vector2(16, 0);
+            photoRt.offsetMax = new Vector2(-16, -16);
             card.photo = photoRt.gameObject.AddComponent<Image>();
             card.photo.raycastTarget = false;
 
@@ -451,20 +486,20 @@ namespace PhotoIdle
             card.mini.preserveAspect = true;
             card.mini.raycastTarget = false;
 
-            card.title = AddText(rt, "Title", "", 24, TextAnchor.MiddleCenter, Color.white);
-            card.title.rectTransform.anchorMin = new Vector2(0f, 0.13f);
-            card.title.rectTransform.anchorMax = new Vector2(1f, 0.3f);
+            card.title = AddText(rt, "Title", "", 24, TextAnchor.MiddleCenter, TextDark);
+            card.title.rectTransform.anchorMin = new Vector2(0f, 0.17f);
+            card.title.rectTransform.anchorMax = new Vector2(1f, 0.33f);
             card.title.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-            card.sub = AddText(rt, "Sub", "", 20, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.85f));
-            card.sub.rectTransform.anchorMin = new Vector2(0f, 0f);
-            card.sub.rectTransform.anchorMax = new Vector2(1f, 0.14f);
+            card.sub = AddText(rt, "Sub", "", 20, TextAnchor.MiddleCenter, TextSoft);
+            card.sub.rectTransform.anchorMin = new Vector2(0f, 0.04f);
+            card.sub.rectTransform.anchorMax = new Vector2(1f, 0.18f);
 
-            card.badge = AddText(photoRt, "Badge", "", 26, TextAnchor.UpperLeft, new Color(1f, 0.9f, 0.3f));
+            card.badge = AddText(photoRt, "Badge", "", 26, TextAnchor.UpperLeft, TextLight);
             Inset(card.badge.rectTransform, 8, 4, 8, 4);
             var o = card.badge.gameObject.AddComponent<Outline>();
-            o.effectColor = Color.black;
-            o.effectDistance = new Vector2(2, -2);
+            o.effectColor = TextDark;
+            o.effectDistance = new Vector2(3, -3);
             return card;
         }
 
@@ -473,11 +508,11 @@ namespace PhotoIdle
             card.badge.text = badge;
             if (!owned)
             {
-                card.frame.color = new Color32(0x3A, 0x52, 0x67, 0xFF);
+                card.frame.color = new Color32(0xC3, 0xBE, 0xAE, 0xFF);
                 card.photo.sprite = null;
-                card.photo.color = new Color32(0x2A, 0x3B, 0x4A, 0xFF);
+                card.photo.color = new Color32(0xD6, 0xD0, 0xBF, 0xFF);
                 card.mini.sprite = PixelSprites.Hero;
-                card.mini.color = new Color(0f, 0f, 0f, 0.85f); // 실루엣
+                card.mini.color = new Color(0.23f, 0.25f, 0.3f, 0.5f); // 실루엣
                 card.mini.enabled = true;
                 card.title.text = "???";
                 card.sub.text = def.rarity.ToString();
@@ -508,10 +543,11 @@ namespace PhotoIdle
         {
             switch (r)
             {
-                case Rarity.R:   return new Color(0.35f, 0.6f, 1f);
-                case Rarity.SR:  return new Color(0.72f, 0.45f, 1f);
-                case Rarity.SSR: return new Color(1f, 0.78f, 0.25f);
-                default:         return new Color(0.55f, 0.55f, 0.6f);
+                // 흰 카드 틀에 곱하는 색 (CatRoomFree 계열 파스텔)
+                case Rarity.R:   return new Color32(0xA8, 0xCC, 0xE6, 0xFF); // 하늘
+                case Rarity.SR:  return new Color32(0xCF, 0xB6, 0xE0, 0xFF); // 라일락
+                case Rarity.SSR: return new Color32(0xF6, 0xCC, 0x7E, 0xFF); // 금빛 복숭아
+                default:         return new Color32(0xEF, 0xEB, 0xDA, 0xFF); // 크림
             }
         }
 
@@ -519,7 +555,7 @@ namespace PhotoIdle
         {
             int h = 0;
             foreach (char c in def.id) h = h * 31 + c;
-            return Color.HSVToRGB(Mathf.Abs(h % 360) / 360f, 0.3f, 0.95f);
+            return Color.HSVToRGB(Mathf.Abs(h % 360) / 360f, 0.16f, 0.96f);
         }
 
         // ───────────────────────── 헬퍼 ─────────────────────────
@@ -536,19 +572,25 @@ namespace PhotoIdle
         {
             var dim = NewRect(name, _popupLayer);
             Stretch(dim);
-            dim.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.6f); // 뒤쪽 클릭 차단
+            dim.gameObject.AddComponent<Image>().color = DimColor; // 뒤쪽 클릭 차단
 
             window = NewRect("Window", dim);
             Place(window, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, size);
-            AddFramedImage(window, PanelColor);
+            AddPanel(window);
 
-            var t = AddText(window, "Title", title, 48, TextAnchor.UpperCenter, FrameColor);
-            Place(t.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -24), new Vector2(size.x - 300, 70));
+            // 제목: 창 위쪽 테두리에 걸친 복숭아 리본
+            var ribbon = NewRect("Ribbon", window);
+            Place(ribbon, new Vector2(0.5f, 1), new Vector2(0.5f, 0.5f), new Vector2(0, 4), new Vector2(Mathf.Max(360, title.Length * 52 + 120), 100));
+            UISkin.Sliced(ribbon.gameObject, "ribbon");
+            var t = AddText(ribbon, "Title", title, 46, TextAnchor.MiddleCenter, TextTitle);
+            Inset(t.rectTransform, 20, 4, 20, 14);
 
             if (showClose)
             {
-                var close = AddButton(window, "닫기", 32, () => dim.gameObject.SetActive(false), out _);
-                Place((RectTransform)close.transform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-20, -20), new Vector2(150, 70));
+                // 닫기: 오른쪽 위 모서리에 걸친 작은 X 버튼
+                var close = AddButton(window, "", 1, () => dim.gameObject.SetActive(false), out _, icon: "close");
+                close.name = "Button_Close";
+                Place((RectTransform)close.transform, new Vector2(1, 1), new Vector2(0.5f, 0.5f), new Vector2(-12, -12), new Vector2(92, 96));
             }
 
             dim.gameObject.SetActive(false);
@@ -585,15 +627,8 @@ namespace PhotoIdle
             rt.offsetMax = new Vector2(-right, -top);
         }
 
-        static Image AddFramedImage(RectTransform rt, Color fill, Color? frame = null)
-        {
-            var img = rt.gameObject.AddComponent<Image>();
-            img.color = fill;
-            var o = rt.gameObject.AddComponent<Outline>();
-            o.effectColor = frame ?? FrameColor;
-            o.effectDistance = new Vector2(4, -4);
-            return img;
-        }
+        /// <summary>크림 종이 판 (남색 테두리, 아래 턱).</summary>
+        static Image AddPanel(RectTransform rt) => UISkin.Sliced(rt.gameObject, "panel");
 
         static Text AddText(Transform parent, string name, string text, int size, TextAnchor align, Color color)
         {
@@ -612,17 +647,42 @@ namespace PhotoIdle
             return t;
         }
 
-        static Button AddButton(Transform parent, string label, int fontSize, UnityAction onClick, out Text labelText)
+        /// <summary>
+        /// 도트 버튼: 파랑(기본) 또는 복숭아(peach). 누르면 턱이 얇은 그림으로 바뀌고 글자·아이콘이 같이 내려갑니다.
+        /// icon 이 있으면 글자 왼쪽에 (글자가 없으면 가운데에) 그립니다.
+        /// </summary>
+        static Button AddButton(Transform parent, string label, int fontSize, UnityAction onClick, out Text labelText,
+                                string icon = null, bool peach = false)
         {
+            string skin = peach ? "button_peach" : "button";
             var rt = NewRect("Button_" + label, parent);
-            var img = AddFramedImage(rt, ButtonColor);
+            var img = UISkin.Sliced(rt.gameObject, skin);
             var btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
-            var colors = btn.colors;
-            colors.disabledColor = new Color(0.5f, 0.5f, 0.5f, 0.6f);
-            btn.colors = colors;
+            btn.transition = Selectable.Transition.SpriteSwap;
+            btn.spriteState = new SpriteState
+            {
+                pressedSprite = UISkin.Get(skin + "_pressed"),
+                disabledSprite = UISkin.Get("button_disabled"),
+            };
             btn.onClick.AddListener(onClick);
-            labelText = AddText(rt, "Label", label, fontSize, TextAnchor.MiddleCenter, TextLight);
+
+            // 버튼 윗면 (아래 턱 3픽셀 = 12단위를 뺀 곳)
+            var face = NewRect("Face", rt);
+            Inset(face, 0, 0, 0, 3 * UISkin.PixelScale);
+            var shift = rt.gameObject.AddComponent<PressShift>();
+            shift.content = face;
+            shift.button = btn;
+
+            bool hasLabel = !string.IsNullOrEmpty(label);
+            if (icon != null)
+                UISkin.Icon(face, icon, hasLabel ? new Vector2(0, 0.5f) : new Vector2(0.5f, 0.5f), hasLabel ? new Vector2(60, 0) : Vector2.zero);
+
+            labelText = AddText(face, "Label", label, fontSize, TextAnchor.MiddleCenter, TextLight);
+            if (icon != null && hasLabel) Inset(labelText.rectTransform, 96, 0, 20, 0);
+            var shadow = labelText.gameObject.AddComponent<Shadow>(); // 글자 아래 진한 그림자 (도트 느낌)
+            shadow.effectColor = peach ? new Color32(0xB5, 0x7E, 0x69, 0xFF) : new Color32(0x3A, 0x52, 0x67, 0xFF);
+            shadow.effectDistance = new Vector2(0, -3);
             return btn;
         }
 
