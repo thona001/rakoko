@@ -20,8 +20,38 @@ namespace PhotoIdle
         /// <summary>8방향 그림. null 이면 임시 도트를 좌우 반전으로 씁니다.</summary>
         public HeroSpriteSet sprites;
 
-        /// <summary>졸릴 때 가서 자는 침대. null 이면 제자리에서 졸기.</summary>
+        /// <summary>졸릴 때 가서 자는 침대. null 이면 신문지(napCell) 위에서, 그것도 없으면 제자리에서 졸기.</summary>
         public Bed bed;
+        /// <summary>침대가 없을 때 졸러 가는 칸 (바닥에 깔린 신문지).</summary>
+        public Vector2Int? napCell;
+
+        public void SetRestSpots(Bed bed, Vector2Int? napCell)
+        {
+            this.bed = bed;
+            this.napCell = napCell;
+        }
+
+        /// <summary>방을 다시 만들기 직전: 하던 일을 멈추고, 자고 있었다면 일어납니다 (침대가 곧 사라지니까).</summary>
+        public void PrepareForRebuild()
+        {
+            StopAllCoroutines();
+            WakeUp();
+            _busyReacting = false;
+            _walking = false;
+            _dozing = false;
+            _breathRate = 1f;
+            body.color = Color.white;
+            visual.localPosition = Vector3.zero;
+            visual.localScale = new Vector3(Mathf.Sign(visual.localScale.x), 1f, 1f);
+        }
+
+        /// <summary>방을 다시 만든 뒤: 새 가구 자리에 서 있으면 가까운 빈 칸으로 옮기고 다시 움직입니다.</summary>
+        public void ResumeAfterRebuild()
+        {
+            var cell = room.WorldToCell(transform.position);
+            if (!room.IsWalkable(cell)) transform.position = room.CellToWorld(room.NearestWalkable(cell));
+            _brain = StartCoroutine(Brain());
+        }
 
         static readonly string[] IdleLines =
         {
@@ -166,12 +196,26 @@ namespace PhotoIdle
                 yield break;
             }
 
+            // 침대가 없으면 신문지 위로 가서 꾸벅꾸벅
+            float napTime = 3.8f;
+            if (napCell.HasValue && room.IsWalkable(napCell.Value))
+            {
+                GameUI.I?.ShowBubble(transform, "졸려…", 1.2f);
+                yield return WalkTo(napCell.Value);
+                if (sprites != null) _dir = HeroSpriteSet.FrontDir;
+                napTime = Random.Range(7f, 11f);
+            }
+
             Color baseColor = body.color;
             body.color = new Color(0.8f, 0.8f, 0.95f);
             _breathRate = 0.5f;
             _dozing = true;
-            GameUI.I?.ShowBubble(transform, "Zzz…", 3.5f);
-            yield return new WaitForSeconds(3.8f);
+            float until = Time.time + napTime;
+            while (Time.time < until)
+            {
+                GameUI.I?.ShowBubble(transform, "Zzz…", Mathf.Min(3.5f, until - Time.time));
+                yield return new WaitForSeconds(Mathf.Min(3.8f, until - Time.time));
+            }
             _breathRate = 1f;
             _dozing = false;
             body.color = baseColor;
@@ -207,8 +251,11 @@ namespace PhotoIdle
             _sleeping = false;
             _dozing = false;
             _breathRate = 1f;
-            bed.SetOccupied(false);
-            transform.position = room.CellToWorld(bed.sideCell);
+            if (bed != null)
+            {
+                bed.SetOccupied(false);
+                transform.position = room.CellToWorld(bed.sideCell);
+            }
             _dir = HeroSpriteSet.FrontDir;
         }
 

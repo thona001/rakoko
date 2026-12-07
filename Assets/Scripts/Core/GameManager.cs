@@ -163,6 +163,44 @@ namespace PhotoIdle
             o.count++;
         }
 
+        // ───────────── 상점 (방 꾸미기) ─────────────
+
+        /// <summary>가구를 사거나 벽지·바닥을 바꿨을 때 호출됩니다 (방을 다시 만듭니다).</summary>
+        public event Action RoomChanged;
+
+        public bool Owns(ShopItem item) => item != null && (item.Free || Data.shopItems.Contains(item.id));
+        public bool Owns(string id) => Owns(ShopCatalog.Get(id));
+        public bool CanBuy(ShopItem item) => item != null && !Owns(item) && Data.coins >= item.price;
+
+        public ShopItem Wallpaper => ShopCatalog.Get(Data.wallpaper) ?? ShopCatalog.Get(ShopCatalog.DefaultWallpaper);
+        public ShopItem Floor => ShopCatalog.Get(Data.floor) ?? ShopCatalog.Get(ShopCatalog.DefaultFloor);
+
+        public bool IsApplied(ShopItem item) =>
+            item != null && (item.kind == ShopKind.Wallpaper ? Data.wallpaper == item.id
+                           : item.kind == ShopKind.Floor ? Data.floor == item.id
+                           : Owns(item));
+
+        /// <summary>산 뒤 벽지·바닥은 바로 적용합니다.</summary>
+        public bool Buy(ShopItem item)
+        {
+            if (!CanBuy(item)) return false;
+            Data.coins -= item.price;
+            Data.shopItems.Add(item.id);
+            if (item.kind != ShopKind.Furniture) ApplyStyle(item, false);
+            Save();
+            RoomChanged?.Invoke();
+            return true;
+        }
+
+        public void ApplyStyle(ShopItem item, bool notify = true)
+        {
+            if (item == null || !Owns(item)) return;
+            if (item.kind == ShopKind.Wallpaper) Data.wallpaper = item.id;
+            else if (item.kind == ShopKind.Floor) Data.floor = item.id;
+            else return;
+            if (notify) { Save(); RoomChanged?.Invoke(); }
+        }
+
         public void ClaimOfflineReward()
         {
             Data.coins += PendingOfflineReward;
@@ -197,6 +235,10 @@ namespace PhotoIdle
 
             if (Data == null) Data = new SaveData { coins = 300 }; // 시작 코인: 바로 뽑기 체험 가능
             if (Data.owned == null) Data.owned = new List<OwnedPhoto>();
+            if (Data.shopItems == null) Data.shopItems = new List<string>();
+            Data.shopItems.RemoveAll(id => ShopCatalog.Get(id) == null);
+            if (ShopCatalog.Get(Data.wallpaper) == null) Data.wallpaper = ShopCatalog.DefaultWallpaper;
+            if (ShopCatalog.Get(Data.floor) == null) Data.floor = ShopCatalog.DefaultFloor;
             Data.owned.RemoveAll(o => PhotoCatalog.Get(o.id) == null);
             _owned = Data.owned.ToDictionary(o => o.id);
         }
@@ -217,6 +259,7 @@ namespace PhotoIdle
             PendingOfflineReward = 0;
             Save();
             CollectionChanged?.Invoke();
+            RoomChanged?.Invoke();
         }
     }
 }

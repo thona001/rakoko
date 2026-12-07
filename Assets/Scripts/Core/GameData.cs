@@ -50,6 +50,11 @@ namespace PhotoIdle
         public int totalDraws;
         public long lastSaveUtcTicks;
         public List<OwnedPhoto> owned = new List<OwnedPhoto>();
+
+        // 방 꾸미기 (상점)
+        public List<string> shopItems = new List<string>();   // 산 가구·벽지·바닥 id
+        public string wallpaper = ShopCatalog.DefaultWallpaper;
+        public string floor = ShopCatalog.DefaultFloor;
     }
 
     public struct DrawResult

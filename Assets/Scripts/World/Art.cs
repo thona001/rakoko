@@ -100,6 +100,98 @@ namespace PhotoIdle
             return s;
         }
 
+        // ───────── 색 바꾸기 (벽지·바닥) ─────────
+
+        static int Rgb(Color32 c) => (c.r << 16) | (c.g << 8) | c.b;
+        static Color32 Mul(Color32 c, float k) => new Color32((byte)Mathf.Clamp(c.r * k, 0, 255), (byte)Mathf.Clamp(c.g * k, 0, 255), (byte)Mathf.Clamp(c.b * k, 0, 255), 255);
+
+        /// <summary>
+        /// 벽 타일(make_room_tiles.ps1)의 원래 색 → 새 벽지 색. 밝은 면(오른쪽 뒷벽)은 크림 베이지 계열, 그늘진 면(왼쪽 뒷벽)은 모브 계열로 그려져 있습니다.
+        /// 창문 틀·그림자도 같은 계열이라 벽지 색을 따라갑니다. 흰 몰딩과 유리는 그대로.
+        /// </summary>
+        public static Dictionary<int, Color32> WallMap(Color32 lit, Color32 shade)
+        {
+            return new Dictionary<int, Color32>
+            {
+                { 0xE7E1CF, lit }, { 0xD6D0BF, Mul(lit, 0.925f) }, { 0xC3BEAE, Mul(lit, 0.845f) }, { 0xE2DCC9, Mul(lit, 0.98f) },
+                { 0xC0AAA6, shade }, { 0xAA908B, Mul(shade, 0.885f) }, { 0x98807C, Mul(shade, 0.8f) }, { 0x83706D, Mul(shade, 0.68f) },
+                { 0x6E5252, Mul(shade, 0.57f) }, { 0xBBA4A0, Mul(shade, 0.975f) },
+                { 0xEAE3DD, Color32.Lerp(shade, new Color32(255, 255, 255, 255), 0.65f) }, // 그늘진 면의 걸레받이
+            };
+        }
+
+        /// <summary>바닥 타일의 크림 마루 3색 → 새 바닥 색.</summary>
+        public static Dictionary<int, Color32> FloorMap(Color32 floor)
+        {
+            return new Dictionary<int, Color32>
+            {
+                { 0xFEFBEC, floor }, { 0xF6F1DF, Mul(floor, 0.97f) }, { 0xEFEBDA, Mul(floor, 0.945f) },
+            };
+        }
+
+        /// <summary>그림의 정확히 같은 색 픽셀만 바꿔서 불러옵니다 (styleKey 로 캐시).</summary>
+        public static Sprite LoadRecolored(string name, Vector2 pivotPx, string styleKey, Dictionary<int, Color32> map)
+        {
+            string key = $"{name}@{pivotPx.x},{pivotPx.y}#{styleKey}";
+            if (Cache.TryGetValue(key, out var s) && s != null) return s;
+
+            var src = Resources.Load<Texture2D>("Art/" + name);
+            if (src == null || !src.isReadable) return Load(name, pivotPx);
+            var px = src.GetPixels32();
+            for (int i = 0; i < px.Length; i++)
+                if (px[i].a > 0 && map.TryGetValue(Rgb(px[i]), out var to)) px[i] = new Color32(to.r, to.g, to.b, px[i].a);
+            var tex = new Texture2D(src.width, src.height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            tex.SetPixels32(px);
+            tex.Apply();
+            s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
+                new Vector2(pivotPx.x / tex.width, pivotPx.y / tex.height), PPU, 0, SpriteMeshType.FullRect);
+            s.name = name + "_" + styleKey;
+            Cache[key] = s;
+            return s;
+        }
+
+        /// <summary>
+        /// 바닥에 깔린 신문지 한 장 (cellsC × cellsR 칸 크기, 소수 가능). 피벗은 뒤쪽 꼭짓점 (칸 (c, r) 의 뒤 모서리에 놓으면 그 칸부터 덮음).
+        /// </summary>
+        public static Sprite Newspaper(float cellsC = 1.25f, float cellsR = 0.9f)
+        {
+            string key = $"newspaper{cellsC}x{cellsR}";
+            if (Cache.TryGetValue(key, out var s) && s != null) return s;
+
+            int w = Mathf.CeilToInt((cellsC + cellsR) * 16) + 2, h = Mathf.CeilToInt((cellsC + cellsR) * 8) + 2;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[w * h];
+            var paper = new Color32(0xF2, 0xEE, 0xE2, 255);
+            var paperShade = new Color32(0xE3, 0xDE, 0xD0, 255);
+            var edge = new Color32(0xC3, 0xBE, 0xAE, 255);
+            var ink = new Color32(0x6E, 0x6E, 0x6E, 255);
+            var text = new Color32(0xA9, 0xA6, 0x9E, 255);
+            var photo = new Color32(0xB9, 0xC6, 0xCF, 255);
+            float topX = cellsR * 16f + 1f;   // 뒤쪽 꼭짓점 x
+
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float fx = x + 0.5f - topX, fy = (h - 1 - y) + 0.5f - 1f;
+                    float u = (fx / 16f + fy / 8f) * 0.5f, v = (fy / 8f - fx / 16f) * 0.5f;
+                    if (u < 0 || v < 0 || u > cellsC || v > cellsR) continue;
+                    float pu = u * 16f, pv = v * 16f, W = cellsC * 16f, H = cellsR * 16f;
+                    Color32 c = pu > W * 0.5f ? paper : paperShade;             // 가운데 접힌 자국: 왼쪽 장이 살짝 어두움
+                    if (pu < 1f || pv < 1f || pu > W - 1f || pv > H - 1f) c = edge;
+                    else if (pv > 2f && pv < 4f && pu > 2f && pu < W - 3f) c = ink;          // 큰 제목
+                    else if (pu > 2.5f && pu < 8f && pv > 5.5f && pv < 11f) c = photo;      // 사진
+                    else if (pv > 5.5f && pv < H - 2f && ((int)pv % 2 == 0) &&
+                             ((pu > 9.5f && pu < W * 0.5f - 1f) || (pu > W * 0.5f + 1f && pu < W - 2.5f))) c = text; // 글 줄
+                    px[y * w + x] = c;
+                }
+            tex.SetPixels32(px);
+            tex.Apply();
+            s = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(topX / w, (h - 1f) / h), PPU, 0, SpriteMeshType.FullRect);
+            s.name = key;
+            Cache[key] = s;
+            return s;
+        }
+
         static int LowestOpaqueRow(Texture2D tex)
         {
             if (!tex.isReadable) return 0;

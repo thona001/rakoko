@@ -188,6 +188,29 @@ public static class UiArt {
     Sticker(g, PeachDD, path);
   }
 
+  // 상점 버튼: 복숭아색 쇼핑백 (파랑 버튼 위, 스티커)
+  public static void Bag(string path) {
+    var g = NewIcon();
+    Rect(g, 2, 6, 13, 13, Peach); Rect(g, 2, 6, 13, 6, PeachL); Rect(g, 2, 12, 13, 13, PeachD);
+    Rect(g, 4, 3, 4, 5, BrownD); Rect(g, 11, 3, 11, 5, BrownD); Px(g, 5, 2, BrownD); Px(g, 10, 2, BrownD); Rect(g, 6, 1, 9, 1, BrownD); // 가는 손잡이 고리
+    Px(g, 6, 8, RoseD); Px(g, 7, 8, RoseD); Px(g, 9, 8, RoseD); Px(g, 10, 8, RoseD); Rect(g, 6, 9, 10, 9, RoseD); Rect(g, 7, 10, 9, 10, RoseD); Px(g, 8, 11, RoseD); // 하트
+    Ring(g, PeachDD); Ring(g, White);
+    for (int x = 5; x <= 10; x++) for (int y = 2; y <= 5; y++) if (g[x, y] != BrownD) g[x, y] = null; // 손잡이 안쪽은 비움
+    Px(g, 5, 2, BrownD); Px(g, 10, 2, BrownD);
+    for (int x = 2; x <= 13; x++) g[x, 5] = PeachDD;                                            // 가방 윗선
+    Save(g, path);
+  }
+  // 상점 카드용 창문 (하늘색 유리 + 흰 틀)
+  public static void WindowIcon(string path) {
+    var g = NewIcon();
+    Rect(g, 2, 1, 13, 14, White); Rect(g, 4, 3, 11, 12, Sky); Rect(g, 4, 3, 11, 4, Glass3());
+    Rect(g, 7, 3, 8, 12, White); Rect(g, 4, 7, 11, 8, White);
+    Px(g, 5, 6, SkyL); Px(g, 6, 5, SkyL); Px(g, 10, 10, SkyL);
+    Rect(g, 1, 14, 14, 14, Beige2);
+    Sticker(g, Beige4, path);
+  }
+  static Color Glass3() { return C(0x90B1C6); }
+
   public static void Heart(string path) {
     var g = NewIcon();
     string[] rows = {
@@ -231,6 +254,7 @@ New-Item -ItemType Directory -Force $ui | Out-Null
 [UiArt]::Camera("$ui\icon_camera.png"); [UiArt]::Book("$ui\icon_book.png"); [UiArt]::Close("$ui\icon_close.png"); [UiArt]::Heart("$ui\icon_heart.png")
 [UiArt]::Gear("$ui\icon_gear.png"); [UiArt]::Speaker("$ui\icon_sound.png", $false); [UiArt]::Speaker("$ui\icon_mute.png", $true)
 [UiArt]::Music("$ui\icon_music.png"); [UiArt]::Bell("$ui\icon_bell.png")
+[UiArt]::Bag("$ui\icon_shop.png"); [UiArt]::WindowIcon("$ui\icon_window.png")
 # 조절바: 파인 홈(track), 채워진 부분(fill), 손잡이(knob)
 [UiArt]::Panel("$ui\slider_track.png", 12, 10, [UiArt]::Beige3, [UiArt]::Beige, [UiArt]::Beige2, [UiArt]::Beige, [UiArt]::Beige, 0, 0)
 [UiArt]::Panel("$ui\slider_fill.png", 12, 10, [UiArt]::Navy, [UiArt]::Blue, [UiArt]::BlueL, [UiArt]::Blue, [UiArt]::Blue, 0, 0)

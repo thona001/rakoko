@@ -15,7 +15,7 @@ namespace PhotoIdle
     /// <summary>
     /// 프로토타입용 UI 전체(HUD, 뽑기, 앨범, 오프라인 보상, 말풍선)를 코드로 만듭니다.
     /// </summary>
-    public class GameUI : MonoBehaviour
+    public partial class GameUI : MonoBehaviour
     {
         public static GameUI I { get; private set; }
 
@@ -50,7 +50,7 @@ namespace PhotoIdle
 
         static readonly string[] DayNames = { "일", "월", "화", "수", "목", "금", "토" };
 
-        GameObject _gachaPanel, _albumPanel, _offlinePopup;
+        GameObject _gachaPanel, _albumPanel, _offlinePopup, _shopPanel;
         Button _draw1Btn, _draw10Btn;
         Text _draw1Label, _draw10Label, _gachaInfo, _gachaPity;
         RectTransform _resultGrid;
@@ -103,6 +103,7 @@ namespace PhotoIdle
             BuildHud();
             BuildGachaPanel();
             BuildAlbumPanel();
+            BuildShopPanel();
             BuildOfflinePopup();
             BuildSettingsPanel(); // 마지막에 만들어 다른 창보다 위에 뜹니다
         }
@@ -175,9 +176,11 @@ namespace PhotoIdle
 
             // 하단 버튼
             var gachaBtn = AddButton(_hudLayer, "사진 뽑기", 40, () => OpenPanel(_gachaPanel), out _, icon: "camera", sfx: Sfx.Open);
-            Place((RectTransform)gachaBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-190, 32), new Vector2(340, 116));
+            Place((RectTransform)gachaBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-380, 32), new Vector2(340, 116));
             var albumBtn = AddButton(_hudLayer, "앨범", 40, () => OpenPanel(_albumPanel), out _, icon: "book", sfx: Sfx.Book);
-            Place((RectTransform)albumBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(190, 32), new Vector2(340, 116));
+            Place((RectTransform)albumBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(380, 32), new Vector2(340, 116));
+            var shopBtn = AddButton(_hudLayer, "상점", 40, () => OpenPanel(_shopPanel), out _, icon: "shop", sfx: Sfx.Open);
+            Place((RectTransform)shopBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 32), new Vector2(340, 116));
 
             var tip = AddText(_hudLayer, "Tip", "캐릭터를 눌러보세요!", 26, TextAnchor.LowerLeft, new Color(TextDark.r, TextDark.g, TextDark.b, 0.8f));
             Place(tip.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(28, 24), new Vector2(500, 50));
@@ -421,6 +424,7 @@ namespace PhotoIdle
                 _refreshTimer = 0.1f;
                 RefreshHud();
                 RefreshClock();
+                if (_shopPanel != null && _shopPanel.activeSelf) RefreshShop();
             }
         }
 
@@ -719,8 +723,10 @@ namespace PhotoIdle
         {
             _gachaPanel.SetActive(false);
             _albumPanel.SetActive(false);
+            _shopPanel.SetActive(false);
             panel.SetActive(true);
             if (panel == _albumPanel) RefreshAlbum();
+            if (panel == _shopPanel) ShowShopTab(_shopTab);
         }
 
         GameObject CreateModal(string name, Vector2 size, string title, out RectTransform window, bool showClose = true)

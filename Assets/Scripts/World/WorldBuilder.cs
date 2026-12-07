@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.Rendering.Universal;
@@ -5,8 +6,9 @@ using UnityEngine.Rendering.Universal;
 namespace PhotoIdle
 {
     /// <summary>
-    /// 아이소메트릭 현대식 방(원목 마루, 벽지 벽, 앞쪽 낮은 벽, 침대·컴퓨터 책상)과 조명, 주인공을 만듭니다.
-    /// 바닥·벽은 ArtSource/make_room_tiles.ps1 로 직접 그린 도트, 가구는 PixelLab 도트입니다.
+    /// 아이소메트릭 방(바닥, 벽, 앞쪽 낮은 벽)과 상점에서 산 가구, 조명, 주인공을 만듭니다.
+    /// 처음에는 회색 빈 방에 신문지 한 장뿐이고, 상점에서 가구·벽지·바닥을 사면 방을 다시 만듭니다 (Rebuild).
+    /// 바닥·벽은 ArtSource/make_room_tiles.ps1, 가구는 ArtSource/make_furniture.ps1 로 직접 그린 도트입니다.
     /// </summary>
     public static class WorldBuilder
     {
@@ -16,17 +18,17 @@ namespace PhotoIdle
         const int FloorOrder = -32000;
 
         /// <summary>
-        /// 가구 한 개 (ArtSource/make_furniture.ps1 로 그린 그림): 놓을 칸 (c0, r0) 과 바닥 크기 (u = c 방향, v = r 방향, 픽셀, 한 칸 = 16).
+        /// 가구 한 개 (ArtSource/make_furniture.ps1 로 그린 그림): 상점 id, 놓을 칸 (c0, r0) 과 바닥 크기 (u = c 방향, v = r 방향, 픽셀, 한 칸 = 16).
         /// 그림은 바닥이 정확히 칸 (c0, r0) 의 뒤쪽 꼭짓점에서 시작하도록 그려져 있어서 벽을 뚫지 않습니다.
         /// </summary>
         struct Prop
         {
-            public string art;
+            public string item, art;
             public int c0, r0, u, v;
 
-            public Prop(string art, int c0, int r0, int u = 16, int v = 16)
+            public Prop(string item, string art, int c0, int r0, int u = 16, int v = 16)
             {
-                this.art = art;
+                this.item = item; this.art = art;
                 this.c0 = c0; this.r0 = r0; this.u = u; this.v = v;
             }
 
@@ -43,41 +45,90 @@ namespace PhotoIdle
         // 오른쪽 뒷벽은 r = -1 줄, 왼쪽 뒷벽은 c = -1 줄입니다.
         static readonly Prop[] Props =
         {
-            new Prop("bed",          6, 0, 32, 48),   // 머리판을 오른쪽 뒷벽에 붙임 (2 x 3칸)
-            new Prop("nightstand",   8, 0),           // 침대 머리맡 버섯 스탠드
-            new Prop("desk",         1, 0, 32, 16),   // 컴퓨터 책상 (오른쪽 뒷벽, 2 x 1칸)
-            new Prop("chair",        1, 1),           // 책상을 바라보는 의자
-            new Prop("bookshelf",    0, 3, 11, 32),   // 왼쪽 뒷벽 책장 (얇게, 2칸)
-            new Prop("plant",        4, 0),           // 창문 아래 화분 (침대에 가리지 않는 칸)
-            new Prop("plant_flower", 3, 0),           // 창문 아래 꽃 화분
+            new Prop("bed",          "bed",          6, 0, 32, 48),   // 머리판을 오른쪽 뒷벽에 붙임 (2 x 3칸)
+            new Prop("lamp",         "nightstand",   8, 0),           // 침대 머리맡 버섯 스탠드
+            new Prop("desk",         "desk",         1, 0, 32, 16),   // 컴퓨터 책상 (오른쪽 뒷벽, 2 x 1칸)
+            new Prop("chair",        "chair",        1, 1),           // 책상을 바라보는 의자
+            new Prop("bookshelf",    "bookshelf",    0, 3, 11, 32),   // 왼쪽 뒷벽 책장 (얇게, 2칸)
+            new Prop("plant",        "plant",        4, 0),           // 창문 아래 화분 (침대에 가리지 않는 칸)
+            new Prop("plant_flower", "plant_flower", 3, 0),           // 창문 아래 꽃 화분
         };
 
+        /// <summary>상점 카드에 보여줄 가구 그림 (방에 놓을 때와 같은 피벗).</summary>
+        public static Sprite PreviewSprite(string item)
+        {
+            if (item == "rug") return Art.IsoRug(4, 3, Art.RugStyle.Modern);
+            foreach (var p in Props) if (p.item == item) return Art.Load(p.art, p.PivotPx);
+            return null;
+        }
+
         // 창문 (블록 2개 너비, 둘째·셋째 단): 오른쪽 뒷벽 c = 3..4, 왼쪽 뒷벽 r = 5..6
-        static readonly Vector2Int[] WindowsRightWall = { new Vector2Int(3, -1) };
-        static readonly Vector2Int[] WindowsLeftWall = { new Vector2Int(-1, 5) };
+        static readonly Vector2Int WindowRightWall = new Vector2Int(3, -1);
+        static readonly Vector2Int WindowLeftWall = new Vector2Int(-1, 5);
 
         // 침대 그림(bed.png)에서 잘 때 턱이 놓일 픽셀 (왼쪽 위 기준).
         // make_furniture.ps1 이 알려 주는 이불 윗단 가운데 (56, 38) 에서 얼굴이 이불에 덜 묻히게 조금 위·오른쪽으로
         static readonly Vector2 BedPillowPx = new Vector2(58f, 33f);
         static readonly Vector2Int BedSideCell = new Vector2Int(5, 1);
 
+        // 침대가 없을 때 졸러 가는 신문지 자리
+        static readonly Vector2Int NewspaperCell = new Vector2Int(5, 4);
+
+        static Transform _root, _contents;
+        static IsoRoom _room;
+        static CharacterWander _hero;
+
+        static GameManager GM => GameManager.I;
+        static bool Has(string item) => GM != null && GM.Owns(item);
+
         public static CharacterWander Build()
         {
-            var root = new GameObject("World").transform;
+            _root = new GameObject("World").transform;
 
-            var room = root.gameObject.AddComponent<IsoRoom>();
-            room.Init(RoomW, RoomH, Vector2.zero);
-            room.origin = -room.Center + new Vector2(0f, -0.75f); // 방 가운데가 화면 가운데보다 살짝 아래 (벽이 위로 솟아 있으니)
+            _room = _root.gameObject.AddComponent<IsoRoom>();
+            _room.Init(RoomW, RoomH, Vector2.zero);
+            _room.origin = -_room.Center + new Vector2(0f, -0.75f); // 방 가운데가 화면 가운데보다 살짝 아래 (벽이 위로 솟아 있으니)
 
             SetupCamera();
-            BuildFloor(root, room);
-            BuildWalls(root, room);
-            var bed = BuildProps(root, room);
-            SetupLights(root, room);
+            SetupGlobalLight();
+            BuildContents();
 
-            var hero = SpawnHero(root, room);
-            hero.bed = bed;
-            return hero;
+            _hero = SpawnHero(_root, _room);
+            _hero.SetRestSpots(_bed, Has("bed") ? (Vector2Int?)null : NewspaperCell);
+
+            if (GM != null)
+            {
+                GM.RoomChanged -= Rebuild;
+                GM.RoomChanged += Rebuild;
+            }
+            return _hero;
+        }
+
+        /// <summary>상점에서 산 것이 바뀌면 방 안을 통째로 다시 만듭니다. 주인공은 자고 있었다면 깨워서 비어 있는 칸으로 옮깁니다.</summary>
+        public static void Rebuild()
+        {
+            if (_room == null) return;
+            _hero?.PrepareForRebuild();
+            Object.Destroy(_contents.gameObject);
+            _room.ClearBlocks();
+            BuildContents();
+            _hero?.SetRestSpots(_bed, Has("bed") ? (Vector2Int?)null : NewspaperCell);
+            _hero?.ResumeAfterRebuild();
+        }
+
+        static Bed _bed;
+
+        static void BuildContents()
+        {
+            _contents = new GameObject("Room").transform;
+            _contents.SetParent(_root);
+            var wall = GM != null ? GM.Wallpaper : ShopCatalog.Get(ShopCatalog.DefaultWallpaper);
+            var floor = GM != null ? GM.Floor : ShopCatalog.Get(ShopCatalog.DefaultFloor);
+            BuildFloor(_contents, _room, floor);
+            BuildWalls(_contents, _room, wall);
+            _bed = BuildProps(_contents, _room);
+            if (Has("lamp"))
+                PointLight(_contents, _room.CellToWorld(8f, 0f) + new Vector2(0f, 0.8f), new Color(1f, 0.85f, 0.8f), 1.8f, 0.2f);
         }
 
         static void SetupCamera()
@@ -109,10 +160,10 @@ namespace PhotoIdle
             if (cam.GetComponent<Physics2DRaycaster>() == null) cam.gameObject.AddComponent<Physics2DRaycaster>();
         }
 
-        static void BuildFloor(Transform root, IsoRoom room)
+        static void BuildFloor(Transform root, IsoRoom room, ShopItem style)
         {
-            // floor_modern.png: 윗면 마름모의 가운데가 왼쪽 아래 기준 (16, 13) 픽셀
-            var sprite = Art.Load("floor_modern", new Vector2(16, 13));
+            // floor_modern.png: 윗면 마름모의 가운데가 왼쪽 아래 기준 (16, 13) 픽셀. 크림 마루 색을 바닥 색으로 바꿔 씁니다
+            var sprite = FloorSprite(style);
             if (sprite == null) return;
 
             var floor = new GameObject("Floor").transform;
@@ -126,12 +177,20 @@ namespace PhotoIdle
                 }
         }
 
-        static void BuildWalls(Transform root, IsoRoom room)
+        /// <summary>바닥 색이 적용된 바닥 타일 한 장 (상점 미리보기에도 씀).</summary>
+        public static Sprite FloorSprite(ShopItem style) =>
+            Art.LoadRecolored("floor_modern", new Vector2(16, 13), style.id, Art.FloorMap(style.colorA));
+
+        /// <summary>벽지 색이 적용된 벽 블록 한 개 (상점 미리보기에도 씀).</summary>
+        public static Sprite WallSprite(ShopItem style, string name = "wall_modern") =>
+            Art.LoadRecolored(name, new Vector2(16, 9), style.id, Art.WallMap(style.colorA, style.colorB));
+
+        static void BuildWalls(Transform root, IsoRoom room, ShopItem style)
         {
             // wall_modern.png (32x34): 아랫면 마름모의 가운데가 (16, 9) 픽셀, 블록 하나 높이 16px
             // wall_modern_base.png: 같은 모양에 흰 걸레받이 (맨 아랫단)
-            var sprite = Art.Load("wall_modern", new Vector2(16, 9));
-            var baseSprite = Art.Load("wall_modern_base", new Vector2(16, 9)) ?? sprite;
+            var sprite = WallSprite(style);
+            var baseSprite = WallSprite(style, "wall_modern_base") ?? sprite;
             if (sprite == null) return;
 
             var walls = new GameObject("Walls").transform;
@@ -142,25 +201,22 @@ namespace PhotoIdle
             // 창문 하나는 블록 2개 너비 (a, b) × 2단 (lo = 둘째 단, hi = 셋째 단)
             Sprite[] Win(string side, string part) => new[]
             {
-                Art.Load($"wall_window_{side}_lo_{part}", new Vector2(16, 9)),
-                Art.Load($"wall_window_{side}_hi_{part}", new Vector2(16, 9)),
+                WallSprite(style, $"wall_window_{side}_lo_{part}"),
+                WallSprite(style, $"wall_window_{side}_hi_{part}"),
             };
-            var winLa = Win("L", "a"); var winLb = Win("L", "b");
-            var winRa = Win("R", "a"); var winRb = Win("R", "b");
+            bool winRight = Has("window_right"), winLeft = Has("window_left");
+            var winLa = winRight ? Win("L", "a") : null; var winLb = winRight ? Win("L", "b") : null;
+            var winRa = winLeft ? Win("R", "a") : null; var winRb = winLeft ? Win("R", "b") : null;
 
             // 뒷벽: 오른쪽 위 (r = -1), 왼쪽 위 (c = -1)
             for (int c = -1; c <= W; c++)
             {
-                Sprite[] win = null;
-                foreach (var w in WindowsRightWall)
-                    if (c == w.x) win = winLa; else if (c == w.x + 1) win = winLb;
+                Sprite[] win = c == WindowRightWall.x ? winLa : c == WindowRightWall.x + 1 ? winLb : null;
                 WallColumn(walls, room, sprite, baseSprite, c, -1, BackWallLevels, win);
             }
             for (int r = 0; r <= H; r++)
             {
-                Sprite[] win = null;
-                foreach (var w in WindowsLeftWall)
-                    if (r == w.y) win = winRa; else if (r == w.y + 1) win = winRb;
+                Sprite[] win = r == WindowLeftWall.y ? winRa : r == WindowLeftWall.y + 1 ? winRb : null;
                 WallColumn(walls, room, sprite, baseSprite, -1, r, BackWallLevels, win);
             }
 
@@ -189,11 +245,22 @@ namespace PhotoIdle
             Bed bed = null;
 
             // 가운데 러그 (밟고 지나갈 수 있음)
-            var rug = NewSprite(props, "Rug", Art.IsoRug(4, 3, Art.RugStyle.Modern), room.CellToWorld(3, 3));
-            rug.sortingOrder = FloorOrder + 500;
+            if (Has("rug"))
+            {
+                var rug = NewSprite(props, "Rug", Art.IsoRug(4, 3, Art.RugStyle.Modern), room.CellToWorld(3, 3));
+                rug.sortingOrder = FloorOrder + 500;
+            }
+
+            // 침대가 생기기 전까지 바닥에 깔린 신문지 (여기서 졸아요)
+            if (!Has("bed"))
+            {
+                var paper = NewSprite(props, "Newspaper", Art.Newspaper(1.7f, 1.2f), room.CellToWorld(NewspaperCell.x - 0.85f, NewspaperCell.y - 0.6f));
+                paper.sortingOrder = FloorOrder + 501;
+            }
 
             foreach (var p in Props)
             {
+                if (!Has(p.item)) continue;
                 for (int c = p.c0; c < p.c0 + p.Cols; c++)
                     for (int r = p.r0; r < p.r0 + p.Rows; r++)
                         room.Block(new Vector2Int(c, r));
@@ -206,7 +273,7 @@ namespace PhotoIdle
                 // 정렬은 차지한 바닥의 가운데 기준 (앞쪽 꼭짓점 기준이면 옆에 선 주인공보다 늘 앞에 그려짐)
                 sr.sortingOrder = IsoRoom.SortOrder(room.CellToWorld(p.Center.x, p.Center.y).y);
 
-                if (p.art == "bed" && bed == null)
+                if (p.item == "bed" && bed == null)
                     bed = MakeBed(sr, pivotPx, room);
             }
             return bed;
@@ -233,9 +300,9 @@ namespace PhotoIdle
             return bed;
         }
 
-        static void SetupLights(Transform root, IsoRoom room)
+        static void SetupGlobalLight()
         {
-            // 전체 조명: 그림 색 그대로 (CatRoomFree 의 차분한 파스텔이 누렇게 뜨지 않게 흰빛)
+            // 전체 조명: 그림 색 그대로 (차분한 파스텔이 누렇게 뜨지 않게 흰빛)
             foreach (var l in Object.FindObjectsByType<Light2D>(FindObjectsSortMode.None))
             {
                 if (l.lightType == Light2D.LightType.Global)
@@ -244,9 +311,6 @@ namespace PhotoIdle
                     l.color = Color.white;
                 }
             }
-
-            // 머리맡 버섯 스탠드의 은은한 빛
-            PointLight(root, room.CellToWorld(8f, 0f) + new Vector2(0f, 0.8f), new Color(1f, 0.85f, 0.8f), 1.8f, 0.2f);
         }
 
         static void PointLight(Transform root, Vector2 pos, Color color, float radius, float intensity)
