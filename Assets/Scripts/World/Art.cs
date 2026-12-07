@@ -192,6 +192,64 @@ namespace PhotoIdle
             return s;
         }
 
+        // ───────── 작은 소품 (코드로 그림) ─────────
+
+        /// <summary>문자 지도로 작은 도트 그림을 만듭니다. 위 줄부터, ' ' = 투명.</summary>
+        static Sprite FromMap(string key, string[] rows, Dictionary<char, Color32> pal, Vector2 pivotPx)
+        {
+            if (Cache.TryGetValue(key, out var s) && s != null) return s;
+            int h = rows.Length, w = rows[0].Length;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[w * h];
+            for (int r = 0; r < h; r++)
+                for (int x = 0; x < w; x++)
+                    if (x < rows[r].Length && pal.TryGetValue(rows[r][x], out var c)) px[(h - 1 - r) * w + x] = c;
+            tex.SetPixels32(px);
+            tex.Apply();
+            s = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(pivotPx.x / w, pivotPx.y / h), PPU, 0, SpriteMeshType.FullRect);
+            s.name = key;
+            Cache[key] = s;
+            return s;
+        }
+
+        /// <summary>물뿌리개 (오른쪽을 봄). 피벗 = 손잡이 아래. 물 나오는 끝 = <see cref="WateringCanSpoutPx"/>.</summary>
+        public static Sprite WateringCan() => FromMap("watering_can", new[]
+        {
+            "     hhhh       ",
+            "    h    h      ",
+            "    h    h    oo",
+            " oooooooooo  oLo",
+            " oLBBBBBBBo oBo ",
+            " oLBBBBBBBooBo  ",
+            " oBBBBBBBBBBo   ",
+            " oBBBBBBBBoo    ",
+            " obbbbbbbbo     ",
+            " oooooooooo     ",
+        }, new Dictionary<char, Color32>
+        {
+            { 'o', new Color32(0x3A, 0x52, 0x67, 255) }, { 'h', new Color32(0x49, 0x65, 0x7D, 255) },
+            { 'B', new Color32(0x82, 0xA9, 0xCA, 255) }, { 'b', new Color32(0x67, 0x8B, 0xAA, 255) },
+            { 'L', new Color32(0xD7, 0xE3, 0xED, 255) },
+        }, new Vector2(6, 3));
+
+        /// <summary>물뿌리개 그림에서 물이 나오는 픽셀 (왼쪽 아래 기준).</summary>
+        public static readonly Vector2 WateringCanSpoutPx = new Vector2(15.5f, 7.5f);
+
+        public static Sprite WaterDrop() => FromMap("water_drop", new[] { "w", "W" }, new Dictionary<char, Color32>
+        {
+            { 'w', new Color32(0xD7, 0xE3, 0xED, 255) }, { 'W', new Color32(0x82, 0xA9, 0xCA, 255) },
+        }, new Vector2(0.5f, 0.5f));
+
+        /// <summary>바닥에 비치는 둥근 그림자 (들어 올렸을 때).</summary>
+        public static Sprite Shadow() => FromMap("shadow", new[]
+        {
+            "   ssssss   ",
+            " ssssssssss ",
+            "ssssssssssss",
+            " ssssssssss ",
+            "   ssssss   ",
+        }, new Dictionary<char, Color32> { { 's', new Color32(0x3A, 0x52, 0x67, 90) } }, new Vector2(6, 2.5f));
+
         static int LowestOpaqueRow(Texture2D tex)
         {
             if (!tex.isReadable) return 0;

@@ -585,6 +585,11 @@ namespace PhotoIdle
             b.rt.gameObject.SetActive(true);
         }
 
+        public void HideBubble(Transform target)
+        {
+            if (target != null && _bubbles.TryGetValue(target, out var b)) b.rt.gameObject.SetActive(false);
+        }
+
         public void ShowFloatingText(Vector3 world, string text)
         {
             var t = AddText(_bubbleLayer, "Float", text, 40, TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.3f));

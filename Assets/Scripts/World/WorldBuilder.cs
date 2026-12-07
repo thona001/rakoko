@@ -127,8 +127,6 @@ namespace PhotoIdle
             BuildFloor(_contents, _room, floor);
             BuildWalls(_contents, _room, wall);
             _bed = BuildProps(_contents, _room);
-            if (Has("lamp"))
-                PointLight(_contents, _room.CellToWorld(8f, 0f) + new Vector2(0f, 0.8f), new Color(1f, 0.85f, 0.8f), 1.8f, 0.2f);
         }
 
         static void SetupCamera()
@@ -256,7 +254,11 @@ namespace PhotoIdle
             {
                 var paper = NewSprite(props, "Newspaper", Art.Newspaper(1.7f, 1.2f), room.CellToWorld(NewspaperCell.x - 0.85f, NewspaperCell.y - 0.6f));
                 paper.sortingOrder = FloorOrder + 501;
+                var nf = AddFurniture(paper, "newspaper", FurnitureUse.Nap, NewspaperCell, HeroSpriteSet.FrontDir, room);
+                nf.standCell = NewspaperCell; // 신문지 칸은 막히지 않음
             }
+
+            var placed = new Dictionary<string, Furniture>();
 
             foreach (var p in Props)
             {
@@ -275,8 +277,62 @@ namespace PhotoIdle
 
                 if (p.item == "bed" && bed == null)
                     bed = MakeBed(sr, pivotPx, room);
+
+                // 쓰는 법: 서는 칸은 가구 바로 앞 (오른쪽 뒷벽 가구는 r+1 줄에서 북동쪽을 보고, 왼쪽 뒷벽 책장은 c+1 줄에서 북서쪽을 봄)
+                const string NE = "north-east", NW = "north-west";
+                Furniture f = null;
+                switch (p.item)
+                {
+                    case "bed":          f = AddFurniture(sr, p.item, FurnitureUse.Sleep, BedSideCell, HeroSpriteSet.FrontDir, room); f.bed = bed; break;
+                    case "desk":         f = AddFurniture(sr, p.item, FurnitureUse.Computer, new Vector2Int(1, 1), NE, room); break;
+                    case "chair":        f = AddFurniture(sr, p.item, FurnitureUse.Sit, new Vector2Int(2, 1), NE, room); break;
+                    case "plant":
+                    case "plant_flower": f = AddFurniture(sr, p.item, FurnitureUse.Water, new Vector2Int(p.c0, p.r0 + 1), NE, room); break;
+                    case "lamp":         f = AddFurniture(sr, p.item, FurnitureUse.Lamp, new Vector2Int(p.c0, p.r0 + 1), NE, room); break;
+                    case "bookshelf":    f = AddFurniture(sr, p.item, FurnitureUse.Read, new Vector2Int(p.c0 + 1, p.r0 + 1), NW, room); break;
+                }
+                if (f != null) placed[p.item] = f;
+            }
+
+            // 스탠드 불빛
+            if (placed.TryGetValue("lamp", out var lamp))
+                lamp.glow = PointLight(lamp.transform, room.CellToWorld(8f, 0f) + new Vector2(0f, 0.8f), new Color(1f, 0.85f, 0.8f), 1.8f, 0.2f);
+
+            // 의자: 앉는 자리 (의자 칸, 등받이 뒤에 그려서 다리가 가려짐). 책상이 있으면 의자에 앉아 컴퓨터를 씁니다
+            if (placed.TryGetValue("chair", out var chair))
+            {
+                chair.hasSeat = true;
+                chair.seatPos = room.CellToWorld(1, 1) + new Vector2(0f, ChairSeatLift);
+                chair.seatOrder = chair.sr.sortingOrder - 1;
+                if (placed.ContainsKey("desk")) chair.use = FurnitureUse.Computer;
+            }
+            if (placed.TryGetValue("desk", out var desk))
+            {
+                if (chair != null)
+                {
+                    desk.hasSeat = true;
+                    desk.seatPos = chair.seatPos;
+                    desk.seatOrder = chair.seatOrder;
+                }
+                // 모니터 불빛 (쓸 때만 켜짐)
+                desk.glow = PointLight(desk.transform, room.CellToWorld(1.2f, 0f) + new Vector2(0f, 0.75f), new Color(0.75f, 0.88f, 1f), 1.3f, 0.3f);
+                desk.glow.enabled = false;
             }
             return bed;
+        }
+
+        /// <summary>의자에 앉았을 때 발 위치를 의자 칸 가운데에서 얼마나 올릴지 (유닛).</summary>
+        const float ChairSeatLift = 0.12f;
+
+        static Furniture AddFurniture(SpriteRenderer sr, string item, FurnitureUse use, Vector2Int stand, string face, IsoRoom room)
+        {
+            var f = sr.gameObject.AddComponent<Furniture>();
+            f.item = item;
+            f.use = use;
+            f.sr = sr;
+            f.standCell = room.IsWalkable(stand) ? stand : room.NearestWalkable(stand);
+            f.faceDir = face;
+            return f;
         }
 
         static Bed MakeBed(SpriteRenderer bedSr, Vector2 pivotPx, IsoRoom room)
@@ -313,7 +369,7 @@ namespace PhotoIdle
             }
         }
 
-        static void PointLight(Transform root, Vector2 pos, Color color, float radius, float intensity)
+        static Light2D PointLight(Transform root, Vector2 pos, Color color, float radius, float intensity)
         {
             var go = new GameObject("WarmLight");
             go.transform.SetParent(root);
@@ -324,6 +380,7 @@ namespace PhotoIdle
             light.intensity = intensity;
             light.pointLightOuterRadius = radius;
             light.pointLightInnerRadius = radius * 0.2f;
+            return light;
         }
 
         static CharacterWander SpawnHero(Transform root, IsoRoom room)

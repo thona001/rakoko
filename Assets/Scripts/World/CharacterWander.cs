@@ -6,7 +6,7 @@ namespace PhotoIdle
 {
     /// <summary>주인공의 자유행동: 걷기, 멈춰서 혼잣말, 쉬기, 졸기. 클릭하면 반응하고 코인을 줍니다.</summary>
     [RequireComponent(typeof(BoxCollider2D))]
-    public class CharacterWander : MonoBehaviour, IPointerClickHandler
+    public partial class CharacterWander : MonoBehaviour, IPointerClickHandler
     {
         public IsoRoom room;
         public float walkSpeed = 1.1f;
@@ -35,6 +35,8 @@ namespace PhotoIdle
         public void PrepareForRebuild()
         {
             StopAllCoroutines();
+            EndActivity();
+            CancelHold();
             WakeUp();
             _busyReacting = false;
             _walking = false;
@@ -108,6 +110,7 @@ namespace PhotoIdle
         {
             // 아래에 있을수록 앞에 그려지도록 (아이소메트릭 정렬의 기본)
             if (body == null) return;
+            if (UpdateSpecialPose()) return; // 들려 있음 / 의자에 앉아 있음
             body.sortingOrder = IsoRoom.SortOrder(transform.position.y);
 
             if (_sleeping && bed != null)
@@ -135,8 +138,9 @@ namespace PhotoIdle
             while (true)
             {
                 int r = Random.Range(0, 100);
-                if (r < 50) yield return WalkTo(room.RandomWalkableCell());
-                else if (r < 72) yield return Talk();
+                if (r < 42) yield return WalkTo(room.RandomWalkableCell());
+                else if (r < 58) yield return UseRandomFurniture(); // 컴퓨터·화분·책장… 스스로 쓰기
+                else if (r < 74) yield return Talk();
                 else if (r < 88) yield return Rest();
                 else yield return Doze();
 
@@ -274,6 +278,8 @@ namespace PhotoIdle
 
         public void OnPointerClick(PointerEventData eventData)
         {
+            if (_suppressClick || _held) { _suppressClick = false; return; } // 길게 눌러 들었다 놓은 것
+            _pressing = false;
             if (GameManager.I == null) return;
             double reward = GameManager.I.Tap();
             AudioManager.Play(Sfx.Coin, 0.7f);
@@ -284,7 +290,8 @@ namespace PhotoIdle
         IEnumerator React()
         {
             _busyReacting = true;
-            StopCoroutine(_brain);
+            if (_brain != null) StopCoroutine(_brain);
+            EndActivity(); // 컴퓨터·물 주기 하다가 눌렸으면 그만둡니다
             WakeUp(); // 자다가 눌렸으면 침대에서 나옵니다
             _walking = false;
             if (sprites != null) _dir = HeroSpriteSet.FrontDir;
