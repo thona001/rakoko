@@ -38,25 +38,28 @@ namespace PhotoIdle
         float _breathRate = 1f; // 졸 때는 숨을 천천히
         bool _dozing;           // 조는 동안은 눈을 계속 감음
 
-        // 눈 깜빡임: 2~5초마다 0.12초 감기, 가끔 두 번 연달아
-        const float BlinkLength = 0.12f;
-        float _nextBlink = 2f;
-        float _blinkEnd = -1f;
-        float _secondBlink = -1f;
+        // 눈 깜빡임: 간격·감는 시간·연속 횟수를 매번 랜덤으로 정합니다
+        float _nextBlink = 1.5f;   // 다음 깜빡임 시작 시각
+        float _blinkEnd = -1f;     // 지금 깜빡임이 끝나는 시각
+        int _blinksLeft;           // 연달아 남은 깜빡임 수
 
         bool Blinking()
         {
             float now = Time.time;
             if (now >= _nextBlink)
             {
-                _blinkEnd = now + BlinkLength;
-                _secondBlink = Random.value < 0.25f ? now + BlinkLength + 0.12f : -1f;
-                _nextBlink = now + Random.Range(2f, 5f);
-            }
-            if (_secondBlink > 0f && now >= _secondBlink)
-            {
-                _blinkEnd = now + BlinkLength;
-                _secondBlink = -1f;
+                if (_blinksLeft <= 0)
+                {
+                    // 새 깜빡임 묶음: 대부분 1번, 가끔 2번, 드물게 3번
+                    float r = Random.value;
+                    _blinksLeft = r < 0.7f ? 1 : r < 0.93f ? 2 : 3;
+                }
+                _blinksLeft--;
+                _blinkEnd = now + Random.Range(0.08f, 0.17f);
+                // 묶음 안에서는 짧게 쉬고, 묶음이 끝나면 길게 (가끔은 아주 길게) 쉼
+                _nextBlink = _blinkEnd + (_blinksLeft > 0
+                    ? Random.Range(0.08f, 0.18f)
+                    : Random.value < 0.15f ? Random.Range(6f, 9f) : Random.Range(1.2f, 5.5f));
             }
             return now < _blinkEnd;
         }
@@ -77,7 +80,8 @@ namespace PhotoIdle
             {
                 if (_walking) _walkTime += Time.deltaTime;
                 if (!_walking) _breathTime += Time.deltaTime * _breathRate;
-                body.sprite = _walking ? sprites.Walk(_dir, _walkTime) : sprites.Breathing(_dir, _breathTime, _dozing || Blinking());
+                bool eyesClosed = Blinking() || (_dozing && !_walking); // 걸을 때도 같은 타이머로 깜빡임
+                body.sprite = _walking ? sprites.Walk(_dir, _walkTime, eyesClosed) : sprites.Breathing(_dir, _breathTime, eyesClosed);
             }
         }
 

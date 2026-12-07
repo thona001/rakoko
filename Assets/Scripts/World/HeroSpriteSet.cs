@@ -17,6 +17,7 @@ namespace PhotoIdle
         readonly Dictionary<string, Sprite[]> _walk = new Dictionary<string, Sprite[]>();
         readonly Dictionary<string, Sprite[]> _breath = new Dictionary<string, Sprite[]>();
         readonly Dictionary<string, Sprite[]> _breathClosed = new Dictionary<string, Sprite[]>(); // 눈 감은 숨쉬기
+        readonly Dictionary<string, Sprite[]> _walkClosed = new Dictionary<string, Sprite[]>();   // 눈 감은 걷기
 
         /// <summary>
         /// 주인공 그림의 1유닛당 픽셀 수. 64면 방(32)보다 2배 촘촘하게, 즉 절반 크기로 그려서
@@ -48,6 +49,8 @@ namespace PhotoIdle
 
                 var walk = LoadFrames(folder, $"walk_{d}", pivot);
                 if (walk.Length > 0) set._walk[d] = walk;
+                var walkClosed = LoadFrames(folder, $"walk_blink_{d}", pivot);
+                if (walkClosed.Length == walk.Length && walkClosed.Length > 0) set._walkClosed[d] = walkClosed;
                 var breath = LoadFrames(folder, $"idle_{d}", pivot);
                 if (breath.Length > 0) set._breath[d] = breath;
                 var closed = LoadFrames(folder, $"idle_blink_{d}", pivot);
@@ -81,9 +84,10 @@ namespace PhotoIdle
         }
 
         /// <summary>걷기 프레임. 그 방향 걷기가 없으면 서 있는 그림.</summary>
-        public Sprite Walk(string dir, float time, float fps = 12f)
+        public Sprite Walk(string dir, float time, bool eyesClosed = false, float fps = 12f)
         {
             if (!_walk.TryGetValue(dir, out var frames)) return Idle(dir);
+            if (eyesClosed && _walkClosed.TryGetValue(dir, out var closed)) frames = closed;
             return frames[(int)(time * fps) % frames.Length];
         }
 

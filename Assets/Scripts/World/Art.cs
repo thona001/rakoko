@@ -50,18 +50,22 @@ namespace PhotoIdle
         /// <summary>
         /// 바닥에 까는 아이소메트릭 러그를 코드로 그립니다. cellsC × cellsR 칸 크기, 피벗은 맨 위 꼭짓점 칸의 가운데.
         /// </summary>
-        public static Sprite IsoRug(int cellsC, int cellsR)
+        public enum RugStyle { Classic, Modern }
+
+        public static Sprite IsoRug(int cellsC, int cellsR, RugStyle style = RugStyle.Classic)
         {
-            string key = $"rug{cellsC}x{cellsR}";
+            string key = $"rug{cellsC}x{cellsR}_{style}";
             if (Cache.TryGetValue(key, out var s)) return s;
 
             int w = (cellsC + cellsR) * 16, h = (cellsC + cellsR) * 8;
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
             var px = new Color32[w * h];
-            var border = new Color32(214, 170, 92, 255);
-            var outer = new Color32(122, 30, 26, 255);
-            var inner = new Color32(158, 44, 34, 255);
-            var motif = new Color32(226, 176, 98, 255);
+            bool modern = style == RugStyle.Modern;
+            // Classic: 붉은 페르시안 러그 / Modern: 연보라·회색 단색 러그 (방 이불과 어울리게)
+            var border = modern ? new Color32(236, 232, 242, 255) : new Color32(214, 170, 92, 255);
+            var outer = modern ? new Color32(176, 168, 206, 255) : new Color32(122, 30, 26, 255);
+            var inner = modern ? new Color32(196, 189, 222, 255) : new Color32(158, 44, 34, 255);
+            var motif = modern ? new Color32(214, 208, 234, 255) : new Color32(226, 176, 98, 255);
 
             // 각 픽셀을 칸 좌표 (u, v) ∈ [0, cellsC] × [0, cellsR] 로 되돌려 무늬를 정합니다
             for (int y = 0; y < h; y++)
@@ -82,7 +86,9 @@ namespace PhotoIdle
                     {
                         float du = Mathf.Abs(u - cellsC * 0.5f), dv = Mathf.Abs(v - cellsR * 0.5f);
                         float d = du + dv;
-                        c = (d > 0.55f && d < 0.7f) || d < 0.18f ? motif : inner;
+                        c = modern
+                            ? ((edge > 0.62f && edge < 0.72f) ? motif : inner)  // 안쪽에 얇은 줄 하나
+                            : (d > 0.55f && d < 0.7f) || d < 0.18f ? motif : inner;
                     }
                     px[y * w + x] = c;
                 }
