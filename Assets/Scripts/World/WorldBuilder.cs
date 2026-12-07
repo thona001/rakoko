@@ -220,16 +220,21 @@ namespace PhotoIdle
             var visual = new GameObject("Visual").transform;
             visual.SetParent(hero.transform, false);
             var sr = visual.gameObject.AddComponent<SpriteRenderer>();
-            sr.sprite = PixelSprites.Hero;
+
+            // PixelLab 주인공 그림이 있으면 8방향, 없으면 임시 도트
+            var set = HeroSpriteSet.Load();
+            sr.sprite = set != null ? set.Idle("south") : PixelSprites.Hero;
+            float h = set != null ? set.Height * 0.8f : 1f;
 
             var col = hero.AddComponent<BoxCollider2D>();
-            col.offset = new Vector2(0f, 0.5f);
-            col.size = new Vector2(0.75f, 1f);
+            col.offset = new Vector2(0f, h * 0.5f);
+            col.size = new Vector2(0.75f, h);
 
             var wander = hero.AddComponent<CharacterWander>();
             wander.room = room;
             wander.visual = visual;
             wander.body = sr;
+            wander.sprites = set;
             return wander;
         }
 

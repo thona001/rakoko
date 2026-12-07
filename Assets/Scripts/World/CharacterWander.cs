@@ -4,18 +4,21 @@ using UnityEngine.EventSystems;
 
 namespace PhotoIdle
 {
-    /// <summary>주인공의 자유행동: 걷기, 멈춰서 혼잣말, 앉아서 쉬기, 졸기. 클릭하면 반응하고 코인을 줍니다.</summary>
+    /// <summary>주인공의 자유행동: 걷기, 멈춰서 혼잣말, 쉬기, 졸기. 클릭하면 반응하고 코인을 줍니다.</summary>
     [RequireComponent(typeof(BoxCollider2D))]
     public class CharacterWander : MonoBehaviour, IPointerClickHandler
     {
         public IsoRoom room;
         public float walkSpeed = 1.1f;
 
-        /// <summary>말풍선이 뜨는 높이 (발 기준, 유닛)</summary>
-        public const float HeadHeight = 1.15f;
+        /// <summary>말풍선이 뜨는 높이 (발 기준, 유닛). 주인공 그림 크기에 맞춰 정해집니다.</summary>
+        public static float HeadHeight = 1.15f;
 
         public Transform visual;
         public SpriteRenderer body;
+
+        /// <summary>8방향 그림. null 이면 임시 도트를 좌우 반전으로 씁니다.</summary>
+        public HeroSpriteSet sprites;
 
         static readonly string[] IdleLines =
         {
@@ -28,16 +31,27 @@ namespace PhotoIdle
 
         Coroutine _brain;
         bool _busyReacting;
+        bool _walking;
+        float _walkTime;
+        string _dir = "south";
 
         void Start()
         {
+            HeadHeight = sprites != null ? sprites.Height * 0.8f : 1.15f;
             _brain = StartCoroutine(Brain());
         }
 
         void LateUpdate()
         {
             // 아래에 있을수록 앞에 그려지도록 (아이소메트릭 정렬의 기본)
-            if (body != null) body.sortingOrder = IsoRoom.SortOrder(transform.position.y);
+            if (body == null) return;
+            body.sortingOrder = IsoRoom.SortOrder(transform.position.y);
+
+            if (sprites != null)
+            {
+                if (_walking) _walkTime += Time.deltaTime;
+                body.sprite = _walking ? sprites.Walk(_dir, _walkTime) : sprites.Idle(_dir);
+            }
         }
 
         IEnumerator Brain()
@@ -58,6 +72,8 @@ namespace PhotoIdle
         IEnumerator WalkTo(Vector2Int targetCell)
         {
             var path = room.FindPath(room.WorldToCell(transform.position), targetCell);
+            _walking = path.Count > 0;
+            _walkTime = 0f;
             float t = 0f;
             foreach (var cell in path)
             {
@@ -65,21 +81,26 @@ namespace PhotoIdle
                 while (((Vector2)transform.position - target).sqrMagnitude > 0.0001f)
                 {
                     Vector2 pos = Vector2.MoveTowards(transform.position, target, walkSpeed * Time.deltaTime);
-                    Face(pos.x - transform.position.x);
+                    Face(pos - (Vector2)transform.position);
                     transform.position = pos;
 
-                    t += Time.deltaTime * 10f;
-                    // 통통 걷기 (1px 단위로 끊어서 도트가 흔들리지 않게)
-                    float bob = Mathf.Round(Mathf.Abs(Mathf.Sin(t)) * 3f) / Art.PPU;
-                    visual.localPosition = new Vector3(0f, bob, 0f);
+                    if (sprites == null || !sprites.HasWalk)
+                    {
+                        // 걷기 그림이 없으면 통통 튀며 걷기 (1px 단위로 끊어서 도트가 흔들리지 않게)
+                        t += Time.deltaTime * 10f;
+                        float bob = Mathf.Round(Mathf.Abs(Mathf.Sin(t)) * 3f) / Art.PPU;
+                        visual.localPosition = new Vector3(0f, bob, 0f);
+                    }
                     yield return null;
                 }
             }
+            _walking = false;
             visual.localPosition = Vector3.zero;
         }
 
         IEnumerator Talk()
         {
+            if (sprites != null) _dir = "south"; // 말할 때는 화면 쪽을 봅니다
             GameUI.I?.ShowBubble(transform, IdleLines[Random.Range(0, IdleLines.Length)], 2.2f);
             yield return new WaitForSeconds(2.4f);
         }
@@ -87,7 +108,7 @@ namespace PhotoIdle
         IEnumerator Rest()
         {
             GameUI.I?.ShowBubble(transform, "휴~", 1.2f);
-            visual.localScale = new Vector3(visual.localScale.x, 0.85f, 1f); // 앉은 느낌
+            if (sprites == null) visual.localScale = new Vector3(visual.localScale.x, 0.85f, 1f); // 임시 도트: 앉은 느낌
             yield return new WaitForSeconds(Random.Range(2f, 3.5f));
             visual.localScale = new Vector3(visual.localScale.x, 1f, 1f);
         }
@@ -101,11 +122,16 @@ namespace PhotoIdle
             body.color = baseColor;
         }
 
-        void Face(float dx)
+        void Face(Vector2 delta)
         {
-            if (Mathf.Abs(dx) < 0.0001f) return;
+            if (delta.sqrMagnitude < 1e-8f) return;
+            if (sprites != null)
+            {
+                _dir = HeroSpriteSet.DirFromDelta(delta);
+                return;
+            }
             var s = visual.localScale;
-            s.x = dx < 0 ? -Mathf.Abs(s.x) : Mathf.Abs(s.x);
+            s.x = delta.x < 0 ? -Mathf.Abs(s.x) : Mathf.Abs(s.x);
             visual.localScale = s;
         }
 
@@ -121,13 +147,16 @@ namespace PhotoIdle
         {
             _busyReacting = true;
             StopCoroutine(_brain);
+            _walking = false;
+            if (sprites != null) _dir = "south";
             body.color = Color.white;
             visual.localScale = new Vector3(Mathf.Sign(visual.localScale.x), 1f, 1f);
             GameUI.I?.ShowBubble(transform, TapLines[Random.Range(0, TapLines.Length)], 1.2f);
 
-            for (float t = 0; t < 0.3f; t += Time.deltaTime) // 깡충
+            for (float t = 0; t < 0.3f; t += Time.deltaTime) // 깡충 (1px 단위)
             {
-                visual.localPosition = new Vector3(0f, Mathf.Sin(t / 0.3f * Mathf.PI) * 0.4f, 0f);
+                float hop = Mathf.Round(Mathf.Sin(t / 0.3f * Mathf.PI) * 10f) / Art.PPU;
+                visual.localPosition = new Vector3(0f, hop, 0f);
                 yield return null;
             }
             visual.localPosition = Vector3.zero;
