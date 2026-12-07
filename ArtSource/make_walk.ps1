@@ -1,4 +1,4 @@
-# 주인공 서 있는 그림(Hero/{방향}.png)으로 8프레임 걷기를 만듭니다. AI 생성 없이 픽셀을 직접 옮깁니다.
+# 주인공 서 있는 그림(Hero/{방향}.png)으로 8프레임 걷기(walk_*)와 6프레임 숨쉬기(idle_*)를 만듭니다. AI 생성 없이 픽셀을 직접 옮깁니다.
 #  다리 A를 반 → 끝까지 → 반 들고(팔 A 앞, 팔 B 뒤, 몸 1px 위로) → 서기 → 다리 B로 똑같이 → 서기
 # 다리 범위: x0, x1, 위(치마 밑단 아래 첫 줄), 아래(신발 끝 줄).
 # 팔 범위: x0, x1, 어깨 줄(여기서는 안 움직임), 손끝 줄(가장 많이 움직임). 피부색 픽셀만 옮깁니다.
@@ -83,8 +83,12 @@ public static class HeroWalkMaker3 {
   // 판단은 원본(px)으로 하고 그리기는 새 그림(o)에 합니다. 순서: 다리 → 몸통 → 머리 → 등 뒤 머리카락 → 팔 → 양옆 머리카락(몸 뒤).
   // backHair: 몸 위에 늘어진 머리카락 상자들 {x0,x1,y0,y1, ...} (null 이면 없음). 상자 안의 머리카락 색만 옮깁니다.
   // neck: 머리가 끝나는 줄 (이 줄부터 몸통). hair: 머리카락 상자들 {x0,x1,y0,y1, ...} — 상자 안 픽셀은 전부 머리카락이어야 합니다.
+  // 서 있을 때 숨쉬기 6프레임: 천천히 들이쉬고(위로 1px) 잠깐 머물렀다 내쉽니다
+  static readonly int[] Breath = { 0, 0, -1, -1, -1, 0 };
+
+  // idle=true 면 걷기 대신 숨쉬기 프레임(idle_{방향}_{번호}.png)을 만듭니다. 다리·팔은 움직이지 않습니다.
   public static void Make(string dir, string d, int[] legA, int[] legB, int[] armA, int[] armB, int forward,
-                          int lift, int swing, int bob, int sway, int neck, int[] hair, int[] backHair) {
+                          int lift, int swing, int bob, int sway, int neck, int[] hair, int[] backHair, bool idle) {
     var src = new Bitmap(dir + "\\" + d + ".png");
     int W = src.Width, H = src.Height;
     var px = new Color[W, H];
@@ -102,14 +106,15 @@ public static class HeroWalkMaker3 {
     var basePx = new Color[W, H];
     for (int x = 0; x < W; x++) for (int y = 0; y < H; y++) basePx[x, y] = isHair[x, y] ? Clear : px[x, y];
 
-    for (int f = 0; f < Cycle.GetLength(0); f++) {
-      int side = Cycle[f, 0], amt = Cycle[f, 1];
-      int ty = TorsoY(f, bob);          // 몸통
-      int hy = ty;                      // 머리는 몸통과 함께 움직임 (따로 튀지 않게)
-      int tipY = TorsoY(f - 1, bob);    // 머리카락 끝만 한 프레임 늦게 따라옴
-      // 머리카락 좌우: 걸음에 맞춰 한 프레임 늦게 흔들림
+    int frames = idle ? Breath.Length : Cycle.GetLength(0);
+    for (int f = 0; f < frames; f++) {
+      int side = idle ? 0 : Cycle[f, 0], amt = idle ? 0 : Cycle[f, 1];
+      int ty = idle ? Breath[f] : TorsoY(f, bob);                                   // 몸통
+      int hy = ty;                                                                    // 머리는 몸통과 함께 움직임 (따로 튀지 않게)
+      int tipY = idle ? Breath[(f - 1 + frames) % frames] : TorsoY(f - 1, bob);     // 머리카락 끝만 한 프레임 늦게 따라옴
+      // 머리카락 좌우: 걸음에 맞춰 한 프레임 늦게 흔들림 (서 있을 때는 안 흔들림)
       int[] swayPat = { 1, 2, 1, 0, -1, -2, -1, 0 };
-      double hx = swayPat[((f - 1) % 8 + 8) % 8] * sway / 2.0;
+      double hx = idle ? 0 : swayPat[((f - 1) % 8 + 8) % 8] * sway / 2.0;
 
       var o = new Bitmap(W, H, PixelFormat.Format32bppArgb);
       var set = new Func<int, int, Color, bool>((x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= H) return false; o.SetPixel(x, y, c); return true; });
@@ -165,7 +170,7 @@ public static class HeroWalkMaker3 {
         }
       }
 
-      o.Save(dir + "\\walk_" + d + "_" + f + ".png", ImageFormat.Png);
+      o.Save(dir + "\\" + (idle ? "idle_" : "walk_") + d + "_" + f + ".png", ImageFormat.Png);
       o.Dispose();
     }
   }
@@ -177,8 +182,11 @@ $swing = 4   # 손끝이 끝까지 흔들릴 때 옆으로 가는 픽셀 (반 �
 $bob = 2     # 어깨·가슴이 끝까지 올라가는 픽셀 (발이 닿을 때는 1px 내려감)
 $sway = 2    # 머리카락 끝이 옆으로 흔들리는 픽셀
 Get-ChildItem $dir -Filter 'walk_*.png' | Remove-Item   # 프레임 수가 바뀌어도 예전 프레임이 남지 않게
+Get-ChildItem $dir -Filter 'idle_*.png' | Remove-Item
+foreach ($idle in $false, $true) {   # 걷기, 그다음 서 있을 때 숨쉬기
 #                                       다리 A           다리 B           팔 A             팔 B            앞쪽                        목   양옆 머리카락 상자 (x0,x1,y0,y1 ...)        등 뒤 머리카락 상자
-[HeroWalkMaker3]::Make($dir, 'south-west', @(25,34,88,95), @(35,44,89,97), @(40,49,62,79), @(19,27,68,76), -1, $lift, $swing, $bob, $sway, 57, @(56,72,38,76, 4,19,50,68),                $null)
-[HeroWalkMaker3]::Make($dir, 'south-east', @(37,44,89,96), @(45,49,89,92), @(33,41,61,81), $null,          1, $lift, $swing, $bob, $sway, 57, @(12,31,54,76, 59,66,44,62),               $null)
-[HeroWalkMaker3]::Make($dir, 'north-east', @(37,43,83,90), @(44,52,87,94), @(47,58,58,78), @(33,37,62,70),  1, $lift, $swing, $bob, $sway, 58, @(6,21,40,75, 22,31,56,70, 60,72,46,64),  $null)
-[HeroWalkMaker3]::Make($dir, 'north-west', @(30,38,82,90), @(39,48,82,89), @(23,31,60,72), @(47,55,60,69), -1, $lift, $swing, $bob, $sway, 57, @(10,23,40,72, 56,66,48,64),               @(29,42,56,80))
+[HeroWalkMaker3]::Make($dir, 'south-west', @(25,34,88,95), @(35,44,89,97), @(40,49,62,79), @(19,27,68,76), -1, $lift, $swing, $bob, $sway, 57, @(56,72,38,76, 4,19,50,68),                $null,          $idle)
+[HeroWalkMaker3]::Make($dir, 'south-east', @(37,44,89,96), @(45,49,89,92), @(33,41,61,81), $null,          1, $lift, $swing, $bob, $sway, 57, @(12,31,54,76, 59,66,44,62),               $null,          $idle)
+[HeroWalkMaker3]::Make($dir, 'north-east', @(37,43,83,90), @(44,52,87,94), @(47,58,58,78), @(33,37,62,70),  1, $lift, $swing, $bob, $sway, 58, @(6,21,40,75, 22,31,56,70, 60,72,46,64),  $null,          $idle)
+[HeroWalkMaker3]::Make($dir, 'north-west', @(30,38,82,90), @(39,48,82,89), @(23,31,60,72), @(47,55,60,69), -1, $lift, $swing, $bob, $sway, 57, @(10,23,40,72, 56,66,48,64),               @(29,42,56,80), $idle)
+}

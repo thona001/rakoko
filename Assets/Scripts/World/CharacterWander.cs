@@ -34,6 +34,8 @@ namespace PhotoIdle
         bool _walking;
         float _walkTime;
         string _dir = HeroSpriteSet.FrontDir;
+        float _breathTime;
+        float _breathRate = 1f; // 졸 때는 숨을 천천히
 
         void Start()
         {
@@ -50,7 +52,8 @@ namespace PhotoIdle
             if (sprites != null)
             {
                 if (_walking) _walkTime += Time.deltaTime;
-                body.sprite = _walking ? sprites.Walk(_dir, _walkTime) : sprites.Idle(_dir);
+                if (!_walking) _breathTime += Time.deltaTime * _breathRate;
+                body.sprite = _walking ? sprites.Walk(_dir, _walkTime) : sprites.Breathing(_dir, _breathTime);
             }
         }
 
@@ -117,8 +120,10 @@ namespace PhotoIdle
         {
             Color baseColor = body.color;
             body.color = new Color(0.8f, 0.8f, 0.95f);
+            _breathRate = 0.5f;
             GameUI.I?.ShowBubble(transform, "Zzz…", 3.5f);
             yield return new WaitForSeconds(3.8f);
+            _breathRate = 1f;
             body.color = baseColor;
         }
 
@@ -150,6 +155,7 @@ namespace PhotoIdle
             _walking = false;
             if (sprites != null) _dir = HeroSpriteSet.FrontDir;
             body.color = Color.white;
+            _breathRate = 1f; // 졸다가 눌렸을 때
             visual.localScale = new Vector3(Mathf.Sign(visual.localScale.x), 1f, 1f);
             GameUI.I?.ShowBubble(transform, TapLines[Random.Range(0, TapLines.Length)], 1.2f);
 

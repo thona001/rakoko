@@ -15,6 +15,7 @@ namespace PhotoIdle
 
         readonly Dictionary<string, Sprite> _idle = new Dictionary<string, Sprite>();
         readonly Dictionary<string, Sprite[]> _walk = new Dictionary<string, Sprite[]>();
+        readonly Dictionary<string, Sprite[]> _breath = new Dictionary<string, Sprite[]>();
 
         /// <summary>
         /// 주인공 그림의 1유닛당 픽셀 수. 64면 방(32)보다 2배 촘촘하게, 즉 절반 크기로 그려서
@@ -44,19 +45,35 @@ namespace PhotoIdle
                 if (tex != front || d == FrontDir)
                     set._idle[d] = Art.Load($"{folder}/{d}", pivot, HeroPPU);
 
-                var frames = new List<Sprite>();
-                for (int i = 0; ; i++)
-                {
-                    if (Resources.Load<Texture2D>($"Art/{folder}/walk_{d}_{i}") == null) break;
-                    frames.Add(Art.Load($"{folder}/walk_{d}_{i}", pivot, HeroPPU));
-                }
-                if (frames.Count > 0) set._walk[d] = frames.ToArray();
+                var walk = LoadFrames(folder, $"walk_{d}", pivot);
+                if (walk.Length > 0) set._walk[d] = walk;
+                var breath = LoadFrames(folder, $"idle_{d}", pivot);
+                if (breath.Length > 0) set._breath[d] = breath;
             }
             return set;
         }
 
+        /// <summary>{folder}/{prefix}_0, _1, ... 를 없는 번호가 나올 때까지 읽습니다.</summary>
+        static Sprite[] LoadFrames(string folder, string prefix, Vector2 pivot)
+        {
+            var frames = new List<Sprite>();
+            for (int i = 0; ; i++)
+            {
+                if (Resources.Load<Texture2D>($"Art/{folder}/{prefix}_{i}") == null) break;
+                frames.Add(Art.Load($"{folder}/{prefix}_{i}", pivot, HeroPPU));
+            }
+            return frames.ToArray();
+        }
+
         public Sprite Idle(string dir) =>
             _idle.TryGetValue(dir, out var s) ? s : _idle.TryGetValue(FrontDir, out s) ? s : null;
+
+        /// <summary>서 있을 때 숨쉬는 프레임. 그 방향 숨쉬기가 없으면 서 있는 그림.</summary>
+        public Sprite Breathing(string dir, float time, float fps = 4f)
+        {
+            if (!_breath.TryGetValue(dir, out var frames)) return Idle(dir);
+            return frames[(int)(time * fps) % frames.Length];
+        }
 
         /// <summary>걷기 프레임. 그 방향 걷기가 없으면 서 있는 그림.</summary>
         public Sprite Walk(string dir, float time, float fps = 12f)
