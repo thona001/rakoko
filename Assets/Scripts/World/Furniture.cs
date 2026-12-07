@@ -26,6 +26,8 @@ namespace PhotoIdle
         public bool hasSeat;
         public Vector2 seatPos;
         public int seatOrder;
+        /// <summary>앉았을 때 주인공 앞에 덧그리는 등받이 (앉아 있을 때만 켬).</summary>
+        public SpriteRenderer seatFront;
 
         /// <summary>스탠드 불빛, 모니터 불빛.</summary>
         public Light2D glow;

@@ -301,9 +301,18 @@ namespace PhotoIdle
             // 의자: 앉는 자리 (의자 칸, 등받이 뒤에 그려서 다리가 가려짐). 책상이 있으면 의자에 앉아 컴퓨터를 씁니다
             if (placed.TryGetValue("chair", out var chair))
             {
+                // 앉으면: 의자 그림(방석) → 주인공 → 등받이만 따로 그린 그림 순서로 겹쳐서, 방석 위에 앉아 등받이에 기댄 모습
                 chair.hasSeat = true;
                 chair.seatPos = room.CellToWorld(1, 1) + new Vector2(0f, ChairSeatLift);
-                chair.seatOrder = chair.sr.sortingOrder - 1;
+                chair.seatOrder = chair.sr.sortingOrder + 1;
+                var back = ChairBackSprite(chair.sr.sprite);
+                if (back != null)
+                {
+                    chair.seatFront = NewSprite(chair.transform, "ChairBack", back, chair.transform.position);
+                    chair.seatFront.sortingOrder = chair.sr.sortingOrder + 2;
+                    chair.seatFront.enabled = false; // 앉아 있을 때만
+                }
+                else chair.seatOrder = chair.sr.sortingOrder - 1; // 그림을 못 나누면 의자 전체 뒤에
                 if (placed.ContainsKey("desk")) chair.use = FurnitureUse.Computer;
             }
             if (placed.TryGetValue("desk", out var desk))
@@ -313,6 +322,7 @@ namespace PhotoIdle
                     desk.hasSeat = true;
                     desk.seatPos = chair.seatPos;
                     desk.seatOrder = chair.seatOrder;
+                    desk.seatFront = chair.seatFront;
                 }
                 // 모니터 불빛 (쓸 때만 켜짐)
                 desk.glow = PointLight(desk.transform, room.CellToWorld(1.2f, 0f) + new Vector2(0f, 0.75f), new Color(0.75f, 0.88f, 1f), 1.3f, 0.3f);
@@ -323,6 +333,26 @@ namespace PhotoIdle
 
         /// <summary>의자에 앉았을 때 발 위치를 의자 칸 가운데에서 얼마나 올릴지 (유닛).</summary>
         const float ChairSeatLift = 0.12f;
+
+        /// <summary>의자 그림에서 등받이(와 앞다리)가 있는 왼쪽 부분의 오른쪽 끝 열 (픽셀).</summary>
+        const int ChairBackMaxX = 26;
+
+        /// <summary>의자 그림에서 등받이 쪽만 남긴 그림 (앉은 주인공 앞에 덧그림).</summary>
+        static Sprite ChairBackSprite(Sprite chair)
+        {
+            if (chair == null || !chair.texture.isReadable) return null;
+            var r = chair.textureRect;
+            int w = (int)r.width, h = (int)r.height;
+            var px = chair.texture.GetPixels32();
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            var outPx = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x <= Mathf.Min(ChairBackMaxX, w - 1); x++)
+                    outPx[y * w + x] = px[((int)r.y + y) * chair.texture.width + (int)r.x + x];
+            tex.SetPixels32(outPx);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(chair.pivot.x / w, chair.pivot.y / h), chair.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+        }
 
         static Furniture AddFurniture(SpriteRenderer sr, string item, FurnitureUse use, Vector2Int stand, string face, IsoRoom room)
         {

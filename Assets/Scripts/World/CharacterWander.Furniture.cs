@@ -274,7 +274,9 @@ namespace PhotoIdle
             if (f.hasSeat)
             {
                 _seat = f;
-                transform.position = f.seatPos;
+                transform.position = f.seatPos - Vector2.up * SeatDrop;
+                if (f.seatFront != null) f.seatFront.enabled = true;
+                AudioManager.Play(Sfx.Tick, 0.6f); // 털썩
             }
 
             if (computer)
@@ -410,6 +412,7 @@ namespace PhotoIdle
         {
             if (_seat != null)
             {
+                if (_seat.seatFront != null) _seat.seatFront.enabled = false;
                 transform.position = room.CellToWorld(_seat.standCell);
                 _seat = null;
             }
@@ -420,6 +423,28 @@ namespace PhotoIdle
             if (_bouncing != null) { _bouncing.localScale = Vector3.one; _bouncing = null; }
         }
 
+        /// <summary>앉았을 때 그림 아래에서 잘라낼 줄 수 (치마 아래 다리 — 책상 밑으로 뻗어 안 보임). 주인공 그림 픽셀 단위.</summary>
+        public static int SeatCutPx = 17;
+        /// <summary>앉았을 때 서 있을 때보다 내려가는 높이 (유닛).</summary>
+        public static float SeatDrop = 0.1875f; // 6px: 방석에 폭 앉음
+
+        static readonly Dictionary<Sprite, Sprite> _seated = new Dictionary<Sprite, Sprite>();
+
+        /// <summary>다리를 잘라낸 앉은 그림. 남은 부분은 서 있을 때와 같은 자리에 그려지도록 피벗을 맞춥니다.</summary>
+        static Sprite Seated(Sprite s)
+        {
+            if (s == null || SeatCutPx <= 0) return s;
+            if (_seated.TryGetValue(s, out var c) && c != null) return c;
+            var r = s.rect;
+            int cut = Mathf.Min(SeatCutPx, (int)r.height - 1);
+            var pivotPx = new Vector2(s.pivot.x, s.pivot.y - cut);
+            c = Sprite.Create(s.texture, new Rect(r.x, r.y + cut, r.width, r.height - cut),
+                new Vector2(pivotPx.x / r.width, pivotPx.y / (r.height - cut)), s.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+            c.name = s.name + "_seated";
+            _seated[s] = c;
+            return c;
+        }
+
         /// <summary>LateUpdate 에서 먼저 처리하는 특별한 자세. true 면 평소 그림 갱신을 건너뜁니다.</summary>
         bool UpdateSpecialPose()
         {
@@ -427,8 +452,8 @@ namespace PhotoIdle
             if (_seat != null && sprites != null)
             {
                 _breathTime += Time.deltaTime;
-                body.sortingOrder = _seat.seatOrder; // 의자 등받이 뒤
-                body.sprite = sprites.Breathing(_seat.faceDir, _breathTime);
+                body.sortingOrder = _seat.seatOrder; // 방석 위, 등받이 뒤
+                body.sprite = Seated(sprites.Breathing(_seat.faceDir, _breathTime));
                 return true;
             }
             return false;
