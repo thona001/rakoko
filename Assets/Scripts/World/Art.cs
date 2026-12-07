@@ -48,27 +48,6 @@ namespace PhotoIdle
         }
 
         /// <summary>
-        /// 여러 칸짜리 가구용: 가장 아래 불투명 줄의 가운데(= 바닥 마름모의 앞쪽 꼭짓점)를 피벗으로 삼습니다.
-        /// pivotPx 는 왼쪽 아래 기준 픽셀 좌표.
-        /// </summary>
-        public static Sprite LoadBottom(string name, out Vector2 pivotPx)
-        {
-            pivotPx = Vector2.zero;
-            var tex = Resources.Load<Texture2D>("Art/" + name);
-            if (tex == null) return Load(name, Vector2.zero);
-            int row = LowestOpaqueRow(tex);
-            float sum = 0f; int n = 0;
-            if (tex.isReadable)
-            {
-                var px = tex.GetPixels32();
-                for (int x = 0; x < tex.width; x++)
-                    if (px[row * tex.width + x].a > 0) { sum += x; n++; }
-            }
-            pivotPx = new Vector2(n > 0 ? sum / n + 0.5f : tex.width / 2f, row);
-            return Load(name, pivotPx);
-        }
-
-        /// <summary>
         /// 바닥에 까는 아이소메트릭 러그를 코드로 그립니다. cellsC × cellsR 칸 크기, 피벗은 맨 위 꼭짓점 칸의 가운데.
         /// </summary>
         public enum RugStyle { Classic, Modern }

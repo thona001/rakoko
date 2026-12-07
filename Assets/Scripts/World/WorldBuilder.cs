@@ -16,45 +16,49 @@ namespace PhotoIdle
         const int FloorOrder = -32000;
 
         /// <summary>
-        /// 가구 한 개: 그림 이름과 바닥에서 차지하는 칸 범위 (c0..c1, r0..r1).
-        /// 그림의 가장 아래 픽셀(앞쪽 꼭짓점)을 차지한 칸들의 앞쪽 꼭짓점에 맞춰 놓습니다.
-        /// mirror 면 좌우 반전 (오른쪽 뒷벽용 그림을 왼쪽 뒷벽에 쓸 때).
+        /// 가구 한 개 (ArtSource/make_furniture.ps1 로 그린 그림): 놓을 칸 (c0, r0) 과 바닥 크기 (u = c 방향, v = r 방향, 픽셀, 한 칸 = 16).
+        /// 그림은 바닥이 정확히 칸 (c0, r0) 의 뒤쪽 꼭짓점에서 시작하도록 그려져 있어서 벽을 뚫지 않습니다.
         /// </summary>
         struct Prop
         {
             public string art;
-            public int c0, r0, c1, r1;
-            public bool mirror;
+            public int c0, r0, u, v;
 
-            public Prop(string art, int c0, int r0, int c1, int r1, bool mirror = false)
+            public Prop(string art, int c0, int r0, int u = 16, int v = 16)
             {
                 this.art = art;
-                this.c0 = c0; this.r0 = r0; this.c1 = c1; this.r1 = r1;
-                this.mirror = mirror;
+                this.c0 = c0; this.r0 = r0; this.u = u; this.v = v;
             }
 
-            public Vector2 Center => new Vector2((c0 + c1) * 0.5f, (r0 + r1) * 0.5f);
+            public int Cols => Mathf.CeilToInt(u / 16f);
+            public int Rows => Mathf.CeilToInt(v / 16f);
+            /// <summary>그림에서 바닥 앞쪽 꼭짓점 픽셀 (왼쪽 아래 기준, 그림 여백 8px).</summary>
+            public Vector2 PivotPx => new Vector2(8 + u, 8);
+            /// <summary>바닥 앞쪽 꼭짓점의 칸 좌표.</summary>
+            public Vector2 FrontCorner => new Vector2(c0 - 0.5f + u / 16f, r0 - 0.5f + v / 16f);
+            public Vector2 Center => new Vector2(c0 - 0.5f + u / 32f, r0 - 0.5f + v / 32f);
         }
 
         // 칸 방향: c+ = 화면 오른쪽 아래, r+ = 화면 왼쪽 아래.
         // 오른쪽 뒷벽은 r = -1 줄, 왼쪽 뒷벽은 c = -1 줄입니다.
         static readonly Prop[] Props =
         {
-            new Prop("bed",        6, 0, 7, 2),          // 머리판을 오른쪽 뒷벽에 붙임
-            new Prop("nightstand", 8, 0, 8, 0),          // 침대 머리맡 스탠드
-            new Prop("desk",       1, 0, 2, 0),          // 컴퓨터 책상 (오른쪽 뒷벽)
-            new Prop("chair",      1, 1, 1, 1),          // 책상을 바라보는 의자
-            new Prop("bookshelf",  0, 3, 0, 4, true),    // 왼쪽 뒷벽 책장
-            new Prop("plant",      0, 0, 0, 0),          // 구석 화분
-            new Prop("plant",      4, 0, 4, 0),          // 창문 아래 화분
+            new Prop("bed",          6, 0, 32, 48),   // 머리판을 오른쪽 뒷벽에 붙임 (2 x 3칸)
+            new Prop("nightstand",   8, 0),           // 침대 머리맡 버섯 스탠드
+            new Prop("desk",         1, 0, 32, 16),   // 컴퓨터 책상 (오른쪽 뒷벽, 2 x 1칸)
+            new Prop("chair",        1, 1),           // 책상을 바라보는 의자
+            new Prop("bookshelf",    0, 3, 11, 32),   // 왼쪽 뒷벽 책장 (얇게, 2칸)
+            new Prop("plant",        4, 0),           // 창문 아래 화분 (침대에 가리지 않는 칸)
+            new Prop("plant_flower", 3, 0),           // 창문 아래 꽃 화분
         };
 
         // 창문 (블록 2개 너비, 둘째·셋째 단): 오른쪽 뒷벽 c = 3..4, 왼쪽 뒷벽 r = 5..6
         static readonly Vector2Int[] WindowsRightWall = { new Vector2Int(3, -1) };
         static readonly Vector2Int[] WindowsLeftWall = { new Vector2Int(-1, 5) };
 
-        // 침대 그림(bed.png)에서 잘 때 턱이 놓일 픽셀 (왼쪽 위 기준) — ArtSource/make_bed_blanket.ps1 의 이불 선 위
-        static readonly Vector2 BedPillowPx = new Vector2(64f, 33f);
+        // 침대 그림(bed.png)에서 잘 때 턱이 놓일 픽셀 (왼쪽 위 기준).
+        // make_furniture.ps1 이 알려 주는 이불 윗단 가운데 (56, 38) 에서 얼굴이 이불에 덜 묻히게 조금 위·오른쪽으로
+        static readonly Vector2 BedPillowPx = new Vector2(58f, 33f);
         static readonly Vector2Int BedSideCell = new Vector2Int(5, 1);
 
         public static CharacterWander Build()
@@ -190,18 +194,16 @@ namespace PhotoIdle
 
             foreach (var p in Props)
             {
-                for (int c = p.c0; c <= p.c1; c++)
-                    for (int r = p.r0; r <= p.r1; r++)
+                for (int c = p.c0; c < p.c0 + p.Cols; c++)
+                    for (int r = p.r0; r < p.r0 + p.Rows; r++)
                         room.Block(new Vector2Int(c, r));
 
-                var sprite = Art.LoadBottom(p.art, out var pivotPx);
+                var pivotPx = p.PivotPx;
+                var sprite = Art.Load(p.art, pivotPx);
                 if (sprite == null) continue;
 
-                // 그림의 가장 아래 픽셀 = 차지한 칸들의 앞쪽 꼭짓점
-                Vector2 pos = room.CellToWorld(p.c1 + 0.5f, p.r1 + 0.5f);
-                var sr = NewSprite(props, p.art, sprite, pos);
-                sr.flipX = p.mirror;
-                // 정렬은 차지한 칸들의 가운데 기준 (앞쪽 꼭짓점 기준이면 옆에 선 주인공보다 늘 앞에 그려짐)
+                var sr = NewSprite(props, p.art, sprite, room.CellToWorld(p.FrontCorner.x, p.FrontCorner.y));
+                // 정렬은 차지한 바닥의 가운데 기준 (앞쪽 꼭짓점 기준이면 옆에 선 주인공보다 늘 앞에 그려짐)
                 sr.sortingOrder = IsoRoom.SortOrder(room.CellToWorld(p.Center.x, p.Center.y).y);
 
                 if (p.art == "bed" && bed == null)
@@ -216,7 +218,6 @@ namespace PhotoIdle
             var tex = bedSr.sprite.texture;
             // 베개 픽셀 (왼쪽 위 기준) → 월드
             Vector2 local = new Vector2(BedPillowPx.x + 0.5f - pivotPx.x, tex.height - BedPillowPx.y - 0.5f - pivotPx.y) / Art.PPU;
-            if (bedSr.flipX) local.x = -local.x;
             bed.headPos = (Vector2)bedSr.transform.position + local;
             bed.sortingOrder = bedSr.sortingOrder;
             bed.sideCell = room.NearestWalkable(BedSideCell);
@@ -225,7 +226,6 @@ namespace PhotoIdle
             if (blanketSprite != null)
             {
                 var b = NewSprite(bedSr.transform, "Blanket", blanketSprite, bedSr.transform.position);
-                b.flipX = bedSr.flipX;
                 b.sortingOrder = bed.sortingOrder + 2;
                 b.enabled = false;
                 bed.blanket = b;
