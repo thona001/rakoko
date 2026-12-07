@@ -8,8 +8,11 @@ namespace PhotoIdle
     [RequireComponent(typeof(BoxCollider2D))]
     public class CharacterWander : MonoBehaviour, IPointerClickHandler
     {
-        public Rect walkArea = new Rect(-6f, -3.2f, 12f, 4.6f);
-        public float walkSpeed = 1.3f;
+        public IsoRoom room;
+        public float walkSpeed = 1.1f;
+
+        /// <summary>말풍선이 뜨는 높이 (발 기준, 유닛)</summary>
+        public const float HeadHeight = 1.15f;
 
         public Transform visual;
         public SpriteRenderer body;
@@ -34,7 +37,7 @@ namespace PhotoIdle
         void LateUpdate()
         {
             // 아래에 있을수록 앞에 그려지도록 (아이소메트릭 정렬의 기본)
-            if (body != null) body.sortingOrder = Mathf.RoundToInt(-transform.position.y * 100f);
+            if (body != null) body.sortingOrder = IsoRoom.SortOrder(transform.position.y);
         }
 
         IEnumerator Brain()
@@ -43,7 +46,7 @@ namespace PhotoIdle
             while (true)
             {
                 int r = Random.Range(0, 100);
-                if (r < 50) yield return Walk(RandomPoint());
+                if (r < 50) yield return WalkTo(room.RandomWalkableCell());
                 else if (r < 72) yield return Talk();
                 else if (r < 88) yield return Rest();
                 else yield return Doze();
@@ -52,21 +55,25 @@ namespace PhotoIdle
             }
         }
 
-        Vector2 RandomPoint() =>
-            new Vector2(Random.Range(walkArea.xMin, walkArea.xMax), Random.Range(walkArea.yMin, walkArea.yMax));
-
-        IEnumerator Walk(Vector2 target)
+        IEnumerator WalkTo(Vector2Int targetCell)
         {
+            var path = room.FindPath(room.WorldToCell(transform.position), targetCell);
             float t = 0f;
-            while (((Vector2)transform.position - target).sqrMagnitude > 0.01f)
+            foreach (var cell in path)
             {
-                Vector2 pos = Vector2.MoveTowards(transform.position, target, walkSpeed * Time.deltaTime);
-                Face(pos.x - transform.position.x);
-                transform.position = pos;
+                Vector2 target = room.CellToWorld(cell);
+                while (((Vector2)transform.position - target).sqrMagnitude > 0.0001f)
+                {
+                    Vector2 pos = Vector2.MoveTowards(transform.position, target, walkSpeed * Time.deltaTime);
+                    Face(pos.x - transform.position.x);
+                    transform.position = pos;
 
-                t += Time.deltaTime * 10f;
-                visual.localPosition = new Vector3(0f, Mathf.Abs(Mathf.Sin(t)) * 0.12f, 0f); // 통통 걷기
-                yield return null;
+                    t += Time.deltaTime * 10f;
+                    // 통통 걷기 (1px 단위로 끊어서 도트가 흔들리지 않게)
+                    float bob = Mathf.Round(Mathf.Abs(Mathf.Sin(t)) * 3f) / Art.PPU;
+                    visual.localPosition = new Vector3(0f, bob, 0f);
+                    yield return null;
+                }
             }
             visual.localPosition = Vector3.zero;
         }
@@ -106,7 +113,7 @@ namespace PhotoIdle
         {
             if (GameManager.I == null) return;
             double reward = GameManager.I.Tap();
-            GameUI.I?.ShowFloatingText(transform.position + Vector3.up * 1.6f, "+" + GameUI.FormatNum(reward));
+            GameUI.I?.ShowFloatingText(transform.position + Vector3.up * HeadHeight, "+" + GameUI.FormatNum(reward));
             if (!_busyReacting) StartCoroutine(React());
         }
 

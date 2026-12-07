@@ -13,6 +13,10 @@ namespace PhotoIdle
 
         static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
 
+        // 도메인 리로드 없이 플레이 모드에 다시 들어오면 static 캐시에 이전 판의 (이미 파괴된) 스프라이트가 남습니다
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetCache() => Cache.Clear();
+
         public static Sprite FromPattern(string key, string[] rows, Dictionary<char, Color32> palette, Vector2 pivot)
         {
             if (Cache.TryGetValue(key, out var cached)) return cached;

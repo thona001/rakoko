@@ -389,7 +389,7 @@ namespace PhotoIdle
             {
                 if (!b.rt.gameObject.activeSelf) continue;
                 if (b.target == null || Time.time > b.until) { b.rt.gameObject.SetActive(false); continue; }
-                b.rt.position = cam.WorldToScreenPoint(b.target.position + Vector3.up * 2.3f);
+                b.rt.position = cam.WorldToScreenPoint(b.target.position + Vector3.up * (CharacterWander.HeadHeight + 0.15f));
             }
 
             for (int i = _floaters.Count - 1; i >= 0; i--)
