@@ -11,11 +11,24 @@ using System.Drawing;
 using System.Drawing.Imaging;
 public static class HeroWalkMaker3 {
   static bool Skin(Color c) { return c.A > 0 && c.R >= c.B && c.R >= 0x70; }
-  static bool Outline(Color c) { return c.A > 0 && !Skin(c) && c.R + c.G + c.B < 0x150; }
+  static bool Dark(Color c) { return c.A > 0 && c.R + c.G + c.B < 0x150; }
 
-  // 팔을 어깨 기준으로 기울이듯 옮깁니다. 손끝 줄에서 swing 픽셀, 어깨 줄에서 0.
-  static void Swing(Bitmap o, int[] arm, int swing, int dy) {
-    if (swing == 0) return;
+  // 등 뒤 머리카락 색 (남색 머리 + 라벤더 끝). 치마(#131422)와 외곽선(#080D17)은 빠져 있습니다
+  static readonly int[] HairRgb = { 0x242739, 0x1D1F2F, 0xAFB8F5, 0x7C87C2, 0x9B9FC6, 0xB0C8EA, 0x6974A3,
+                                    0x383D5A, 0x202741, 0x2E2C52, 0x334184, 0x93A0DD };
+  static bool HairColor(Color c) {
+    if (c.A == 0) return false;
+    int rgb = (c.R << 16) | (c.G << 8) | c.B;
+    return Array.IndexOf(HairRgb, rgb) >= 0;
+  }
+
+  static void Swing(Bitmap o, int[] arm, double swing, int dy) { Swing(o, arm, swing, dy, Skin); }
+
+  // 팔(또는 머리카락)을 위쪽 기준으로 기울이듯 옮깁니다. 맨 아래 줄에서 swing 픽셀, 맨 위 줄에서 0.
+  // part: 옮길 픽셀인지 (팔은 피부색, 머리카락은 머리카락 색)
+  static void Swing(Bitmap o, int[] arm, double swing, int dy, Func<Color, bool> part) {
+    if (Math.Abs(swing) < 0.5) return;
+    Func<Color, bool> Outline = c => !part(c) && Dark(c);
     int x0 = arm[0], x1 = arm[1], y0 = arm[2] + dy, y1 = arm[3] + dy;
     int W = o.Width, H = o.Height;
     // 팔 = 범위 안의 피부 + 그 피부에 맞닿은 어두운 외곽선 (손끝 아래 외곽선 줄까지 같이 옮기려고)
@@ -23,15 +36,15 @@ public static class HeroWalkMaker3 {
     for (int y = Math.Max(0, y0); y <= y1 + 1 && y < H; y++)
       for (int x = x0; x <= x1; x++) {
         var c = o.GetPixel(x, y);
-        if (y <= y1 && Skin(c)) { mask[x, y] = true; continue; }
+        if (y <= y1 && part(c)) { mask[x, y] = true; continue; }
         if (!Outline(c)) continue;
         for (int k = 0; k < 4; k++) {
           int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), ny = y + (k == 2 ? 1 : k == 3 ? -1 : 0);
-          if (nx >= x0 && nx <= x1 && ny >= y0 && ny <= y1 && ny < H && Skin(o.GetPixel(nx, ny))) { mask[x, y] = true; break; }
+          if (nx >= x0 && nx <= x1 && ny >= y0 && ny <= y1 && ny < H && part(o.GetPixel(nx, ny))) { mask[x, y] = true; break; }
         }
       }
     for (int y = Math.Max(0, y0); y <= y1 + 1 && y < H; y++) {
-      int s = (int)Math.Round(swing * (double)(Math.Min(y, y1) - y0) / (y1 - y0));
+      int s = (int)Math.Round(swing * (double)(Math.Min(y, y1) - y0) / (y1 - y0), MidpointRounding.AwayFromZero);
       if (s == 0) continue;
       // 원래 줄을 먼저 복사해 두고 옮깁니다 (옮긴 픽셀을 다시 옮기지 않게)
       var row = new Color[W];
@@ -41,8 +54,8 @@ public static class HeroWalkMaker3 {
       for (int i = x0; i <= x1; i++) if (mask[i, y]) { if (a < 0) a = i; b = i; }
       if (a >= 0) {
         // 손끝이 범위 밖으로 조금 삐져나와도 이어진 피부는 같이 옮깁니다
-        while (a - 1 >= 0 && Skin(row[a - 1])) a--;
-        while (b + 1 < o.Width && Skin(row[b + 1])) b++;
+        while (a - 1 >= 0 && part(row[a - 1])) a--;
+        while (b + 1 < o.Width && part(row[b + 1])) b++;
         // 팔 양옆의 어두운 외곽선 한 픽셀도 같이 옮깁니다 (안 그러면 외곽선 색이 번져 보입니다)
         if (a - 1 >= 0 && Outline(row[a - 1])) a--;
         if (b + 1 < o.Width && Outline(row[b + 1])) b++;
@@ -67,10 +80,11 @@ public static class HeroWalkMaker3 {
     return amt == 0 ? 1 : -(bob * amt / 2);
   }
 
-  // 판단은 원본(px)으로 하고 그리기는 새 그림(o)에 합니다. 순서: 다리 → 몸통 → 머리 → 팔 → 머리카락(몸 뒤).
+  // 판단은 원본(px)으로 하고 그리기는 새 그림(o)에 합니다. 순서: 다리 → 몸통 → 머리 → 등 뒤 머리카락 → 팔 → 양옆 머리카락(몸 뒤).
+  // backHair: 몸 위에 늘어진 머리카락 상자들 {x0,x1,y0,y1, ...} (null 이면 없음). 상자 안의 머리카락 색만 옮깁니다.
   // neck: 머리가 끝나는 줄 (이 줄부터 몸통). hair: 머리카락 상자들 {x0,x1,y0,y1, ...} — 상자 안 픽셀은 전부 머리카락이어야 합니다.
   public static void Make(string dir, string d, int[] legA, int[] legB, int[] armA, int[] armB, int forward,
-                          int lift, int swing, int bob, int sway, int neck, int[] hair) {
+                          int lift, int swing, int bob, int sway, int neck, int[] hair, int[] backHair) {
     var src = new Bitmap(dir + "\\" + d + ".png");
     int W = src.Width, H = src.Height;
     var px = new Color[W, H];
@@ -91,8 +105,8 @@ public static class HeroWalkMaker3 {
     for (int f = 0; f < Cycle.GetLength(0); f++) {
       int side = Cycle[f, 0], amt = Cycle[f, 1];
       int ty = TorsoY(f, bob);          // 몸통
-      int hy = TorsoY(f - 1, bob);      // 머리는 몸통을 한 프레임 늦게 따라감
-      int tipY = TorsoY(f - 2, bob);    // 머리카락 끝은 두 프레임 늦게
+      int hy = ty;                      // 머리는 몸통과 함께 움직임 (따로 튀지 않게)
+      int tipY = TorsoY(f - 1, bob);    // 머리카락 끝만 한 프레임 늦게 따라옴
       // 머리카락 좌우: 걸음에 맞춰 한 프레임 늦게 흔들림
       int[] swayPat = { 1, 2, 1, 0, -1, -2, -1, 0 };
       double hx = swayPat[((f - 1) % 8 + 8) % 8] * sway / 2.0;
@@ -122,14 +136,19 @@ public static class HeroWalkMaker3 {
       // 3) 머리 (몸통 위에 그림)
       for (int y = 0; y < neck; y++) for (int x = 0; x < W; x++) if (basePx[x, y].A > 0) set(x, y + hy, basePx[x, y]);
 
-      // 4) 팔
+      // 4) 등 뒤 머리카락: 몸 위에 늘어진 머리를 색으로 골라 끝으로 갈수록 옆으로 흔듭니다 (팔보다 먼저)
+      if (backHair != null)
+        for (int h = 0; h + 3 < backHair.Length; h += 4)
+          Swing(o, new[] { backHair[h], backHair[h + 1], backHair[h + 2], backHair[h + 3] }, hx * 1.5, ty, HairColor); // 길어서 조금 더 크게
+
+      // 5) 팔
       if (side != 0) {
         int armSwing = swing * amt / 2;
         if (armA != null) Swing(o, armA, side * forward * armSwing, ty);
         if (armB != null) Swing(o, armB, -side * forward * armSwing, ty);
       }
 
-      // 5) 머리카락: 뿌리는 머리를 따라가고 끝으로 갈수록 늦게·옆으로 흔들림. 몸 뒤에 그립니다
+      // 6) 양옆 머리카락: 뿌리는 머리를 따라가고 끝으로 갈수록 늦게·옆으로 흔들림. 몸 뒤에 그립니다
       // 머리카락이 늘어나면 중간에 빈 줄이 생기니, 위 픽셀을 아래로 이어 그려 메웁니다
       for (int x = 0; x < W; x++) {
         int prevNy = int.MinValue, prevNx = 0; Color prevC = Clear;
@@ -158,8 +177,8 @@ $swing = 4   # 손끝이 끝까지 흔들릴 때 옆으로 가는 픽셀 (반 �
 $bob = 2     # 어깨·가슴이 끝까지 올라가는 픽셀 (발이 닿을 때는 1px 내려감)
 $sway = 2    # 머리카락 끝이 옆으로 흔들리는 픽셀
 Get-ChildItem $dir -Filter 'walk_*.png' | Remove-Item   # 프레임 수가 바뀌어도 예전 프레임이 남지 않게
-#                                       다리 A           다리 B           팔 A             팔 B            앞쪽                        목   머리카락 상자들 (x0,x1,y0,y1 ...)
-[HeroWalkMaker3]::Make($dir, 'south-west', @(25,34,88,95), @(35,44,89,97), @(40,49,62,79), @(19,27,68,76), -1, $lift, $swing, $bob, $sway, 57, @(56,72,38,76, 4,19,50,68))
-[HeroWalkMaker3]::Make($dir, 'south-east', @(37,44,89,96), @(45,49,89,92), @(33,41,61,81), $null,          1, $lift, $swing, $bob, $sway, 57, @(12,31,54,76, 59,66,44,62))
-[HeroWalkMaker3]::Make($dir, 'north-east', @(37,43,83,90), @(44,52,87,94), @(47,58,58,78), @(33,37,62,70),  1, $lift, $swing, $bob, $sway, 58, @(6,21,40,75, 22,31,56,70, 60,72,46,64))
-[HeroWalkMaker3]::Make($dir, 'north-west', @(30,38,82,90), @(39,48,82,89), @(23,31,60,72), @(47,55,60,69), -1, $lift, $swing, $bob, $sway, 57, @(10,23,40,72, 56,66,48,64))
+#                                       다리 A           다리 B           팔 A             팔 B            앞쪽                        목   양옆 머리카락 상자 (x0,x1,y0,y1 ...)        등 뒤 머리카락 상자
+[HeroWalkMaker3]::Make($dir, 'south-west', @(25,34,88,95), @(35,44,89,97), @(40,49,62,79), @(19,27,68,76), -1, $lift, $swing, $bob, $sway, 57, @(56,72,38,76, 4,19,50,68),                $null)
+[HeroWalkMaker3]::Make($dir, 'south-east', @(37,44,89,96), @(45,49,89,92), @(33,41,61,81), $null,          1, $lift, $swing, $bob, $sway, 57, @(12,31,54,76, 59,66,44,62),               $null)
+[HeroWalkMaker3]::Make($dir, 'north-east', @(37,43,83,90), @(44,52,87,94), @(47,58,58,78), @(33,37,62,70),  1, $lift, $swing, $bob, $sway, 58, @(6,21,40,75, 22,31,56,70, 60,72,46,64),  $null)
+[HeroWalkMaker3]::Make($dir, 'north-west', @(30,38,82,90), @(39,48,82,89), @(23,31,60,72), @(47,55,60,69), -1, $lift, $swing, $bob, $sway, 57, @(10,23,40,72, 56,66,48,64),               @(29,42,56,80))
