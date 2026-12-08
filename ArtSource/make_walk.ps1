@@ -215,7 +215,7 @@ Get-ChildItem $dir -Filter 'walk_*.png' | Remove-Item   # 프레임 수가 바�
 Get-ChildItem $dir -Filter 'idle_*.png' | Remove-Item
 # 눈 상자: x0,x1,y0,y1,감은 눈 선의 줄 (뒷모습은 눈이 안 보여서 없음)
 $eyesSW = @(16,26,37,46,43,  35,46,41,49,47)
-$eyesSE = @(39,48,39,50,46,  55,61,38,45,43)
+$eyesSE = @(53,63,37,46,43,  33,44,41,49,47)
 # 걷기 → 숨쉬기 → 숨쉬기(눈 감음) → 걷기(눈 감음)
 foreach ($mode in 'walk', 'idle', 'blink', 'walkblink') {
   $idle = $mode -eq 'idle' -or $mode -eq 'blink'
@@ -224,7 +224,7 @@ foreach ($mode in 'walk', 'idle', 'blink', 'walkblink') {
   $se = $(if ($closed) { $eyesSE } else { $null })
 #                                       다리 A           다리 B           팔 A             팔 B            앞쪽                        목   양옆 머리카락 상자 (x0,x1,y0,y1 ...)        등 뒤 머리카락 상자
 [HeroWalkMaker3]::Make($dir, 'south-west', @(25,34,88,95), @(35,44,89,97), @(40,49,62,79), @(19,27,68,76), -1, $lift, $swing, $bob, $sway, 57, @(56,72,38,76, 4,19,50,68),                $null,          $idle, $sw)
-[HeroWalkMaker3]::Make($dir, 'south-east', @(37,44,89,96), @(45,49,89,92), @(33,41,61,81), $null,          1, $lift, $swing, $bob, $sway, 57, @(63,77,44,72, 59,62,54,69),  $null,          $idle, $se)
+[HeroWalkMaker3]::Make($dir, 'south-east', @(45,54,88,95), @(35,44,89,97), @(30,39,62,79), @(52,60,68,76),  1, $lift, $swing, $bob, $sway, 57, @(62,79,54,76, 28,34,53,64),                $null,          $idle, $se)   # 기본 그림(남서)을 좌우로 뒤집은 숫자
   if ($closed) { continue }   # 뒷모습은 눈이 안 보임
 [HeroWalkMaker3]::Make($dir, 'north-east', @(37,43,83,90), @(44,52,87,94), @(47,58,58,78), @(33,37,62,70),  1, $lift, $swing, $bob, $sway, 58, @(6,21,40,75, 22,31,56,70, 60,72,46,64),  $null,          $idle, $null)
 [HeroWalkMaker3]::Make($dir, 'north-west', @(30,38,82,90), @(39,48,82,89), @(23,31,60,72), @(47,55,60,69), -1, $lift, $swing, $bob, $sway, 57, @(10,23,40,72, 56,66,48,64),               @(29,42,56,80), $idle, $null)
