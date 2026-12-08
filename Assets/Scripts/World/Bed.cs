@@ -44,6 +44,7 @@ namespace PhotoIdle
         // 몸 부분별 볼록한 덩어리: 가운데 (길이 비율), 길이 반지름 (비율), 폭 반지름 (픽셀), 높이 (픽셀)
         static readonly Vector4[] Blobs =
         {
+            new Vector4(-0.06f, 0.17f, 7.0f, 4.6f), // 목·어깨 (이불 끝이 턱 밑까지 볼록하게 올라와 목을 가림). 앞모습 침대만
             new Vector4(0.34f, 0.30f, 8.5f, 7.2f),  // 몸통
             new Vector4(0.70f, 0.26f, 6.5f, 5.0f),  // 다리
             new Vector4(0.94f, 0.09f, 5.5f, 5.4f),  // 발끝 (이불이 뾰족)
@@ -75,14 +76,17 @@ namespace PhotoIdle
 
         static float Height(Vector2 p, Vector2 start, Vector2 along)
         {
+            // 뒷모습 침대(along 이 반대)는 머리가 카메라 쪽이라 목이 안 보이고, 목 덩어리가 뒤통수를 가리니 뺍니다
+            bool neck = along.x < 0f;
             // p - start = t * BodyLength * along + s * AcrossDir 를 풉니다
             Vector2 a = along * BodyLength, b = AcrossDir, v = p - start;
             float det = a.x * b.y - a.y * b.x;
             float t = (v.x * b.y - v.y * b.x) / det;
             float s = (a.x * v.y - a.y * v.x) / det;
             float best = 0f;
-            foreach (var bl in Blobs)
+            for (int i = neck ? 0 : 1; i < Blobs.Length; i++)
             {
+                var bl = Blobs[i];
                 float u = (t - bl.x) / bl.y, q = s / bl.z;
                 float k = 1f - u * u - q * q;
                 if (k > 0f) best = Mathf.Max(best, bl.w * Mathf.Sqrt(k));

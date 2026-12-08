@@ -1,6 +1,7 @@
 # 침대에 누워 자는 주인공 머리(Hero/sleep.png, Hero/sleep_back.png)를 만듭니다. AI 생성 없이 픽셀을 돌립니다.
 #  - 앞모습 침대: 눈 감은 숨쉬기 그림(idle_blink_south-east_0, 얼굴이 카메라 쪽)의 머리를 정수리가 침대 머리판 쪽(화면 오른쪽 위, 아이소 2:1 기울기)을
 #    향하게 돌림 → 베개를 베고 누운 모습. 턱 아래(몸)는 볼록한 이불이 덮습니다.
+#  - 좌우로 돌린 침대는 그림을 뒤집지 않고 반대 방향 그림(남서·북서)을 반대로 돌린 것을 씀 (사이드 포니테일이 늘 캐릭터 왼쪽)
 #  - 뒷모습 침대 (머리판이 카메라 쪽): 뒤통수 그림(idle_north-east_0)을 정수리가 카메라 쪽(화면 왼쪽 아래)을 향하게 돌림
 # 돌릴 때는 도트가 깨지지 않게 RotSprite 방식: Scale2x 를 세 번(8배) 해서 매끈하게 키운 다음 돌리고, 가장 가까운 점으로 다시 줄입니다.
 # 게임 코드(HeroSpriteSet)는 아래에 찍히는 턱 위치를 피벗으로 씁니다. 그림을 바꾸면 그 숫자(SleepPivot, SleepBackPivot)도 맞춥니다.
@@ -71,7 +72,7 @@ public static class HeroSleepMaker {
   }
 
   /// 미리보기: 침대 그림(방 도트 = 주인공 도트 2개)을 2배로 키우고 층마다 얹어 봅니다. layers = 그림 경로, 머리는 (head, headX, headY = 턱 자리).
-  public static void Preview(string outp, string[] below, string head, double pivotX, double pivotY, double atX, double atY, bool flip, string[] above) {
+  public static void Preview(string outp, string[] below, string head, double pivotX, double pivotY, double atX, double atY, bool flip, bool mirrorHead, string[] above) {
     Bitmap bed0 = new Bitmap(below[0]);
     int W = bed0.Width * 2, H = bed0.Height * 2;
     var o = new Bitmap(W, H, PixelFormat.Format32bppArgb);
@@ -89,7 +90,7 @@ public static class HeroSleepMaker {
       if (flip) ax = W - ax;
       for (int y = 0; y < hb.Height; y++) for (int x = 0; x < hb.Width; x++) {
         var c = hb.GetPixel(x, y); if (c.A == 0) continue;
-        double hx = flip ? -(x + 0.5 - pivotX) : (x + 0.5 - pivotX);
+        double hx = mirrorHead ? -(x + 0.5 - pivotX) : (x + 0.5 - pivotX);
         int X = (int)Math.Floor(ax + hx), Y = (int)Math.Floor(ay + (y + 0.5 - pivotY));
         if (X >= 0 && Y >= 0 && X < W && Y < H) o.SetPixel(X, Y, c);
       }
@@ -111,18 +112,26 @@ $hero = Join-Path (Get-Location) 'Assets\Resources\Art\Hero'
 # 아이소 2:1 기울기: 침대의 머리 → 발 방향은 화면에서 (-2, 1). 정수리(위쪽)를 (2, -1) 로 돌리려면 시계 방향 63.43도
 $tilt = [Math]::Atan2(2, 1) * 180 / [Math]::PI
 # 앞모습: 눈 감은 남동 그림 위 56줄 (턱 아래 옷깃은 이불 속), 턱 = (41, 55.5). 남동 얼굴은 화면 오른쪽을 보니
-# 돌리면 얼굴이 카메라 쪽(침대 앞쪽)을 봄. 좌우로 뒤집은 침대에서는 게임이 그림을 같이 뒤집습니다
+# 돌리면 얼굴이 카메라 쪽(침대 앞쪽)을 봄. 사이드 포니테일은 캐릭터 왼쪽(머리 뒤)
 $front = [HeroSleepMaker]::Make("$hero\idle_blink_south-east_0.png", "$hero\sleep.png", 56, 41.0, 55.5, $tilt, $false)
-"sleep.png       턱 픽셀: $front"
+"sleep.png            턱 픽셀: $front"
+# 좌우로 돌려 놓은 침대 (머리판이 화면 왼쪽 위): 그림을 그냥 뒤집으면 포니테일이 캐릭터 오른쪽으로 가니,
+# 화면 왼쪽을 보는 남서 그림(턱 = (39, 55.5))을 반대로(반시계 63.43도) 돌린 그림을 따로 씀 → 포니테일은 그대로 캐릭터 왼쪽
+$frontFlip = [HeroSleepMaker]::Make("$hero\idle_blink_south-west_0.png", "$hero\sleep_flip.png", 56, 39.0, 55.5, -$tilt, $false)
+"sleep_flip.png       턱 픽셀: $frontFlip"
 # 뒷모습: 북동 뒤통수 위 50줄 (머리카락만), 목 = (41, 53.5). 정수리를 (-2, 1) 로: 시계 방향 180 + 63.43도.
 # 머리가 머리판 뒤에 누워서 머리판 위로 머리카락만 살짝 보입니다
 $back = [HeroSleepMaker]::Make("$hero\idle_north-east_0.png", "$hero\sleep_back.png", 50, 41.0, 53.5, 180 + $tilt, $true)
-"sleep_back.png  턱 픽셀: $back"
+"sleep_back.png       턱 픽셀: $back"
+# 좌우로 돌린 뒷모습 침대: 북서 뒤통수 (목 = (38.5, 53.5)), 정수리를 (2, 1) 로: 시계 방향 180 - 63.43도
+$backFlip = [HeroSleepMaker]::Make("$hero\idle_north-west_0.png", "$hero\sleep_back_flip.png", 50, 38.5, 53.5, 180 - $tilt, $true)
+"sleep_back_flip.png  턱 픽셀: $backFlip"
 if ($preview) {
   $art = Join-Path (Get-Location) 'Assets\Resources\Art'
-  $fp = $front.Split(' ')[0..1] -replace ',', '' | % { [double]$_ }
-  $bp = $back.Split(' ')[0..1] -replace ',', '' | % { [double]$_ }
-  [HeroSleepMaker]::Preview("$preview\sleep_front.png", @("$art\bed.png"), "$hero\sleep.png", $fp[0], $fp[1], $fx, $fy, $false, @("$art\bed_blanket.png"))
-  [HeroSleepMaker]::Preview("$preview\sleep_flip.png", @("$art\bed.png"), "$hero\sleep.png", $fp[0], $fp[1], $fx, $fy, $true, @("$art\bed_blanket.png"))
-  [HeroSleepMaker]::Preview("$preview\sleep_back.png", @("$art\bed_back.png", "$art\bed_blanket_back.png"), "$hero\sleep_back.png", $bp[0], $bp[1], $bx, $by, $false, @("$art\bed_headboard_back.png"))
+  $P = { param($r) $r.Split(' ')[0..1] -replace ',', '' | % { [double]$_ } }
+  $fp = & $P $front; $ffp = & $P $frontFlip; $bp = & $P $back; $bfp = & $P $backFlip
+  [HeroSleepMaker]::Preview("$preview\sleep_front.png", @("$art\bed.png"), "$hero\sleep.png", $fp[0], $fp[1], $fx, $fy, $false, $false, @("$art\bed_blanket.png"))
+  [HeroSleepMaker]::Preview("$preview\sleep_flip.png", @("$art\bed.png"), "$hero\sleep_flip.png", $ffp[0], $ffp[1], $fx, $fy, $true, $false, @("$art\bed_blanket.png"))
+  [HeroSleepMaker]::Preview("$preview\sleep_back.png", @("$art\bed_back.png", "$art\bed_blanket_back.png"), "$hero\sleep_back.png", $bp[0], $bp[1], $bx, $by, $false, $false, @("$art\bed_headboard_back.png"))
+  [HeroSleepMaker]::Preview("$preview\sleep_back_flip.png", @("$art\bed_back.png", "$art\bed_blanket_back.png"), "$hero\sleep_back_flip.png", $bfp[0], $bfp[1], $bx, $by, $true, $false, @("$art\bed_headboard_back.png"))
 }

@@ -73,12 +73,17 @@ namespace PhotoIdle
         const int SleepBackCropRows = 55;
         const float SleepBackChinX = 41f, SleepBackChinRowFromTop = 53f;
         Sprite[] _sleep, _sleepBack;
+        Sprite _sleepFlip, _sleepBackFlip; // 돌려 놓은 침대용 (좌우로 뒤집지 않고 따로 그림: 사이드 포니테일이 늘 캐릭터 왼쪽)
 
         // 누운 머리 (ArtSource/make_sleep.ps1): 정수리가 침대 머리판 쪽으로 눕혀 돌린 그림. 피벗 = 턱 (왼쪽 아래 기준 픽셀)
         //  sleep.png (90x101): 턱 = 위에서 (20, 63) → 아래에서 (20, 38)
         //  sleep_back.png (85x98): 목 = 위에서 (67, 35) → 아래에서 (67, 63)
         static readonly Vector2 SleepPivot = new Vector2(20f, 38f);
         static readonly Vector2 SleepBackPivot = new Vector2(67f, 63f);
+        //  sleep_flip.png (90x101): 턱 = 위에서 (69, 63) → 아래에서 (69, 38)
+        //  sleep_back_flip.png (85x98): 목 = 위에서 (17, 34) → 아래에서 (17, 64)
+        static readonly Vector2 SleepFlipPivot = new Vector2(69f, 38f);
+        static readonly Vector2 SleepBackFlipPivot = new Vector2(17f, 64f);
 
         void MakeSleepFrames()
         {
@@ -92,6 +97,9 @@ namespace PhotoIdle
             if (lyingBack != null) _sleepBack = new[] { lyingBack };
             else if (_breath.TryGetValue("north-east", out var back))
                 _sleepBack = CropHeads(back, SleepBackCropRows, SleepBackChinX, SleepBackChinRowFromTop, "sleep_back_");
+
+            _sleepFlip = Art.Load("Hero/sleep_flip", SleepFlipPivot, HeroPPU);
+            _sleepBackFlip = Art.Load("Hero/sleep_back_flip", SleepBackFlipPivot, HeroPPU);
         }
 
         static Sprite[] CropHeads(Sprite[] src, int cropRows, float chinX, float chinRowFromTop, string name)
@@ -109,12 +117,17 @@ namespace PhotoIdle
             return heads;
         }
 
-        /// <summary>침대에 누운 머리 (피벗 = 턱). back: 뒷모습 침대용 뒤통수. 없으면 null.</summary>
-        public Sprite Sleeping(float time, bool back = false, float fps = 2f)
+        /// <summary>침대에 누운 머리 (피벗 = 턱). back: 뒷모습 침대용 뒤통수. flip: 돌려 놓은 침대. 없으면 null.</summary>
+        /// <remarks>flip 인데 따로 그린 그림이 없으면 보통 그림을 주니, 그때는 <see cref="SleepNeedsMirror"/> 로 좌우를 뒤집어야 합니다.</remarks>
+        public Sprite Sleeping(float time, bool back = false, bool flip = false, float fps = 2f)
         {
+            if (flip && !SleepNeedsMirror(back)) return back ? _sleepBackFlip : _sleepFlip;
             var frames = back && _sleepBack != null ? _sleepBack : _sleep;
             return frames == null || frames.Length == 0 ? null : frames[(int)(time * fps) % frames.Length];
         }
+
+        /// <summary>돌려 놓은 침대에서 누운 머리를 좌우로 뒤집어야 하는지 (따로 그린 그림이 없을 때).</summary>
+        public bool SleepNeedsMirror(bool back) => (back ? _sleepBackFlip : _sleepFlip) == null;
 
         /// <summary>{folder}/{prefix}_0, _1, ... 를 없는 번호가 나올 때까지 읽습니다.</summary>
         static Sprite[] LoadFrames(string folder, string prefix, Vector2 pivot)

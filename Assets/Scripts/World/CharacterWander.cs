@@ -110,7 +110,8 @@ namespace PhotoIdle
         {
             // 아래에 있을수록 앞에 그려지도록 (아이소메트릭 정렬의 기본)
             if (body == null) return;
-            body.flipX = _sleeping && bed != null && bed.flip; // 돌려 놓은 침대에서는 누운 머리도 좌우로
+            // 돌려 놓은 침대: 따로 그린 누운 머리가 있으면 그것을 (사이드 포니테일 자리 유지), 없으면 좌우로 뒤집음
+            body.flipX = _sleeping && bed != null && bed.flip && (sprites == null || sprites.SleepNeedsMirror(bed.back));
             if (UpdateSpecialPose()) return; // 들려 있음 / 의자에 앉아 있음
             body.sortingOrder = IsoRoom.SortOrder(transform.position.y);
 
@@ -118,7 +119,7 @@ namespace PhotoIdle
             {
                 // 침대 그림과 이불 덮개 사이에 머리를 그립니다 (몸은 볼록한 이불 아래). 자는 동안은 가만히
                 body.sortingOrder = bed.HeadOrder;
-                var head = sprites?.Sleeping(0f, bed.back);
+                var head = sprites?.Sleeping(0f, bed.back, bed.flip);
                 if (head != null) body.sprite = head;
                 return;
             }
