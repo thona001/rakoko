@@ -2,8 +2,8 @@
 #  기본 그림에서는 라벤더색 머리 다발과 금색 리본이 주인공의 왼쪽(화면 오른쪽)에 있고, 오른쪽 머리는 남색뿐입니다.
 #  원래 south-east 그림은 라벤더 다발이 반대쪽(화면 왼쪽, 가까운 쪽)에 있고 리본이 정수리 가운데에 조금만 보였습니다.
 #  1) 화면 왼쪽(보이는 귀 아래)에 늘어진 긴 머리는 기본 그림에 없으니 지움
-#  2) 그 다발 모양을 좌우로 뒤집어 화면 오른쪽, 옆머리보다 뒤(안 보이는 귀 뒤)에 늘어뜨림 (머리·몸에 가려지는 곳은 안 그림)
-#  3) 정수리 가운데 리본 조각을 지우고, 기본 그림의 리본(나비 모양 + 늘어진 끈)을 머리 오른쪽 뒤에 붙여 더 잘 보이게
+#  2) 그 다발 모양을 좌우로 뒤집어 머리 뒤(뒤통수 쪽)에 붙여 늘어뜨림. 머리·몸에 가려지는 곳은 안 그려서 머리 뒤로 삐져나온 만큼만 보임 (공중에 뜨지 않게)
+#  3) 정수리 가운데 리본 조각을 지우고, 기본 그림의 리본(나비 모양 + 늘어진 끈)을 뒤통수에 붙임: 나비 리본은 머리 위로 조금 더 솟아 보임
 # 원본: ArtSource/hero_south-east_orig.png → 결과: Assets/Resources/Art/Hero/south-east.png
 # 그다음 make_walk.ps1 (걷기·숨쉬기 프레임), make_sit.ps1 (앉은 그림) 을 다시 실행합니다.
 # 실행 (PowerShell): . ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 ArtSource\fix_hero_se.ps1)))
@@ -69,5 +69,5 @@ public static class HeroSeFix {
 $art = Join-Path (Get-Location) 'Assets\Resources\Art\Hero'
 $orig = Join-Path (Get-Location) 'ArtSource\hero_south-east_orig.png'
 #                                                             라벤더 다발 상자     뒤집기 x합 아래로  정수리 리본         나비 리본(기본 그림)  옮김      리본 끈(기본 그림)    옮김
-[HeroSeFix]::Make($orig, "$art\south-west.png", "$art\south-east.png", @(12, 32, 53, 76), 93, -2, @(32, 45, 0, 7), @(52, 70, 1, 26), 7, 2, @(55, 65, 50, 71), 9, -6)
+[HeroSeFix]::Make($orig, "$art\south-west.png", "$art\south-east.png", @(12, 32, 53, 76), 85, -2, @(32, 45, 0, 7), @(52, 70, 1, 26), -5, -4, @(55, 65, 50, 71), 1, -6)
 'south-east.png'
