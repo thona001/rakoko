@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace PhotoIdle
 {
-    /// <summary>상점 창: 가구 / 벽지 / 바닥 / 방(크기) 탭. 방치 보상(코인)으로 사서 방을 꾸밉니다.</summary>
+    /// <summary>상점 창: 가구 / 벽지 / 바닥 / 방(크기) / 음식 탭. 방치 보상(코인)으로 사서 방을 꾸미고, 라코코에게 먹을 것을 사 줍니다.</summary>
     public partial class GameUI
     {
         class ShopCard
@@ -14,11 +14,12 @@ namespace PhotoIdle
             public Text buyLabel, status;
         }
 
-        static readonly string[] ShopTabNames = { "가구", "벽지", "바닥", "방" }; // ShopKind 순서
+        static readonly string[] ShopTabNames = { "가구", "벽지", "바닥", "방", "음식" }; // ShopKind 순서
 
         ShopKind _shopTab = ShopKind.Furniture;
-        readonly Button[] _shopTabs = new Button[4];
+        readonly Button[] _shopTabs = new Button[5];
         RectTransform _shopGrid;
+        ScrollRect _shopScroll;
         Text _shopInfo;
         readonly List<ShopCard> _shopCards = new List<ShopCard>();
 
@@ -30,15 +31,45 @@ namespace PhotoIdle
             {
                 var kind = (ShopKind)i;
                 _shopTabs[i] = AddButton(win, ShopTabNames[i], 34, () => ShowShopTab(kind), out _, sfx: Sfx.Tick);
-                Place((RectTransform)_shopTabs[i].transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2((i - 1.5f) * 250, -76), new Vector2(230, 92));
+                Place((RectTransform)_shopTabs[i].transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2((i - (_shopTabs.Length - 1) / 2f) * 250, -76), new Vector2(230, 92));
             }
 
             var bg = NewRect("GridBg", win);
             Place(bg, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -184), new Vector2(1420, 640));
             UISkin.Sliced(bg.gameObject, "slot");
 
-            _shopGrid = NewRect("Grid", win);
-            Place(_shopGrid, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -204), new Vector2(1380, 600));
+            // 두 줄이 넘으면(음식) 위아래로 굴려 봅니다
+            var view = NewRect("View", win);
+            Place(view, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -194), new Vector2(1400, 620));
+            view.gameObject.AddComponent<RectMask2D>();
+            var viewHit = view.gameObject.AddComponent<Image>();   // 빈 곳에서도 휠·끌기가 되게 (보이지 않음)
+            viewHit.color = new Color(0, 0, 0, 0);
+            _shopGrid = NewRect("Grid", view);
+            Place(_shopGrid, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -10), new Vector2(1380, 600));
+            var fit = _shopGrid.gameObject.AddComponent<ContentSizeFitter>();
+            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            _shopScroll = view.gameObject.AddComponent<ScrollRect>();
+            _shopScroll.content = _shopGrid;
+            _shopScroll.horizontal = false;
+            _shopScroll.movementType = ScrollRect.MovementType.Clamped;
+            _shopScroll.scrollSensitivity = 60f;
+            // 오른쪽 스크롤바 (줄이 넘칠 때만 보임): 파인 홈 + 파란 손잡이
+            var bar = NewRect("Scrollbar", win);
+            Place(bar, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(722, -204), new Vector2(28, 600));
+            UISkin.Sliced(bar.gameObject, "slider_track");
+            var slide = NewRect("Sliding", bar);
+            Inset(slide, UISkin.PixelScale, UISkin.PixelScale, UISkin.PixelScale, UISkin.PixelScale);
+            var handle = NewRect("Handle", slide);
+            Stretch(handle);
+            var handleImg = UISkin.Sliced(handle.gameObject, "slider_fill");
+            var sb = bar.gameObject.AddComponent<Scrollbar>();
+            sb.handleRect = handle;
+            sb.targetGraphic = handleImg;
+            sb.direction = Scrollbar.Direction.BottomToTop;
+            sb.transition = Selectable.Transition.None;
+            sb.navigation = new Navigation { mode = Navigation.Mode.None };
+            _shopScroll.verticalScrollbar = sb;
+            _shopScroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
             var grid = _shopGrid.gameObject.AddComponent<GridLayoutGroup>();
             grid.cellSize = new Vector2(256, 290);
             grid.spacing = new Vector2(24, 20);
@@ -58,9 +89,12 @@ namespace PhotoIdle
             foreach (Transform child in _shopGrid) Destroy(child.gameObject);
             _shopCards.Clear();
             foreach (var item in ShopCatalog.OfKind(kind)) _shopCards.Add(CreateShopCard(item));
+            _shopGrid.anchoredPosition = new Vector2(0, -10);   // 탭을 바꾸면 맨 위부터
+            if (_shopScroll != null) _shopScroll.velocity = Vector2.zero;
 
             _shopInfo.text = kind == ShopKind.Furniture ? "가구를 길게 누르면 옮기거나 돌릴 수 있어요. 창문은 벽을 따라 옮겨져요!"
                            : kind == ShopKind.Room ? "방이 넓어지면 가구를 더 넉넉하게 놓을 수 있어요. 산 방은 언제든 다시 '적용'할 수 있어요."
+                           : kind == ShopKind.Food ? "사면 라코코가 바로 먹어요. 비쌀수록 많이 채워지고, 목마름은 마실 것만 채워요. (가득 차면 못 사요)"
                            : "산 색은 언제든 다시 '적용'해서 바꿀 수 있어요.";
             RefreshShop();
         }
@@ -76,6 +110,15 @@ namespace PhotoIdle
             thumbArea.anchorMin = new Vector2(0, 0.45f); thumbArea.anchorMax = new Vector2(1, 1);
             thumbArea.offsetMin = new Vector2(14, 0); thumbArea.offsetMax = new Vector2(-14, -12);
             var sprite = CropToContent(ShopPreview(item, out float baseScale));
+            if (item.kind == ShopKind.Food)
+            {
+                // 음식: 채워 주는 양. 그림이 없으면 가운데 크게, 있으면 그림 아래에 작게
+                string fx = (item.hunger > 0 ? $"<color=#C9783A>배고픔 +{item.hunger}</color>" : "")
+                          + (item.hunger > 0 && item.thirst > 0 ? "\n" : "")
+                          + (item.thirst > 0 ? $"<color=#4C8CC2>목마름 +{item.thirst}</color>" : "");
+                var fxText = AddText(thumbArea, "Effect", fx, sprite != null ? 24 : 32, sprite != null ? TextAnchor.LowerCenter : TextAnchor.MiddleCenter, TextDark);
+                if (sprite != null) fxText.rectTransform.offsetMin = new Vector2(0, -4);
+            }
             if (sprite != null)
             {
                 var img = NewRect("Image", thumbArea);
@@ -115,8 +158,26 @@ namespace PhotoIdle
                     foreach (var r in ShopCatalog.OfKind(ShopKind.Room)) { maxW = Mathf.Max(maxW, r.w); maxH = Mathf.Max(maxH, r.h); }
                     return Art.RoomPreview(item.w, item.h, maxW, maxH);
             }
+            if (item.kind == ShopKind.Food) return FoodSprite(item);
             if (item.id.StartsWith("window")) return UISkin.Get("icon_window");
             return WorldBuilder.PreviewSprite(item.id);
+        }
+
+        static readonly Dictionary<string, Sprite> _foodSprites = new Dictionary<string, Sprite>();
+
+        /// <summary>음식 그림: Resources/Art/Food/{id}.png 가 있으면 (아직 없으면 null → 채우는 양만 글자로).</summary>
+        static Sprite FoodSprite(ShopItem item)
+        {
+            if (_foodSprites.TryGetValue(item.id, out var s)) return s;
+            var tex = Resources.Load<Texture2D>("Art/Food/" + item.id);
+            if (tex != null)
+            {
+                tex.filterMode = FilterMode.Point;
+                s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), Art.PPU, 0, SpriteMeshType.FullRect);
+                s.name = "food_" + item.id;
+            }
+            _foodSprites[item.id] = s;
+            return s;
         }
 
         static readonly Dictionary<Sprite, Sprite> _cropped = new Dictionary<Sprite, Sprite>();
@@ -145,7 +206,7 @@ namespace PhotoIdle
             foreach (var c in _shopCards)
             {
                 bool owned = GM.Owns(c.item), applied = GM.IsApplied(c.item);
-                bool isStyle = c.item.kind != ShopKind.Furniture;
+                bool isStyle = c.item.kind != ShopKind.Furniture && !c.item.Consumable;
                 c.buy.gameObject.SetActive(!owned);
                 c.apply.gameObject.SetActive(owned && isStyle && !applied);
                 c.status.text = !owned ? "" : isStyle ? (applied ? "사용 중" : "") : "방에 놓았어요";
@@ -161,6 +222,7 @@ namespace PhotoIdle
         {
             if (!GM.Buy(item)) { AudioManager.Play(Sfx.Error); return; }
             AudioManager.Play(Sfx.Coins);
+            if (item.Consumable) CharacterWander.Hero?.Fed(item);   // 냠냠 / 꿀꺽
             RefreshShop();
         }
 

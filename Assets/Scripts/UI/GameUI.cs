@@ -182,8 +182,10 @@ namespace PhotoIdle
             var albumBtn = AddButton(_hudLayer, "코코와의 추억", 36, () => OpenPanel(_albumPanel), out _, icon: "book", sfx: Sfx.Book);
             Place((RectTransform)albumBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(390, 32), new Vector2(360, 116));
 
+            // 왼쪽 아래: 배고픔·목마름 게이지 (GameUI.Needs.cs), 그 위에 안내 문구
+            BuildNeedsGauges();
             var tip = AddText(_hudLayer, "Tip", "캐릭터를 눌러보세요!", 26, TextAnchor.LowerLeft, new Color(TextDark.r, TextDark.g, TextDark.b, 0.8f));
-            Place(tip.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(28, 24), new Vector2(500, 50));
+            Place(tip.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(30, 194), new Vector2(500, 50));
         }
 
         void BuildGachaPanel()
@@ -441,6 +443,7 @@ namespace PhotoIdle
         {
             if (GM == null) return;
             _coinText.text = FormatNum(GM.Data.coins);
+            RefreshNeeds();
             _cpsText.text = $"초당 +{FormatRate(GM.CoinsPerSec)}   (탭 +{FormatNum(GM.TapReward)})";
             string pity = $"SSR 확정까지 {GM.pityLimit - GM.Data.pity}회";
             _pityText.text = pity;

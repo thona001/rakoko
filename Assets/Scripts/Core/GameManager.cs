@@ -18,6 +18,8 @@ namespace PhotoIdle
         public int pityLimit = 50;             // N회 안에 SSR이 없으면 SSR 확정
         public float baseOfflineHours = 8f;
         public float tapRewardSeconds = 3f;    // 탭 1회 = 초당 코인 × N초
+        public float hungerPerHour = 50f;      // 배고픔이 한 시간에 줄어드는 양 (가득 → 텅 빔 2시간)
+        public float thirstPerHour = 70f;      // 목마름은 조금 더 빨리
 
         public SaveData Data { get; private set; }
         public double PendingOfflineReward { get; private set; }
@@ -41,6 +43,7 @@ namespace PhotoIdle
         void Update()
         {
             Data.coins += CoinsPerSec * Time.deltaTime;
+            DecayNeeds(Time.deltaTime);
 
             _saveTimer += Time.unscaledDeltaTime;
             if (_saveTimer >= 5f) { _saveTimer = 0f; Save(); }
@@ -168,9 +171,10 @@ namespace PhotoIdle
         /// <summary>가구를 사거나 벽지·바닥을 바꿨을 때 호출됩니다 (방을 다시 만듭니다).</summary>
         public event Action RoomChanged;
 
-        public bool Owns(ShopItem item) => item != null && (item.Free || Data.shopItems.Contains(item.id));
+        public bool Owns(ShopItem item) => item != null && !item.Consumable && (item.Free || Data.shopItems.Contains(item.id));
         public bool Owns(string id) => Owns(ShopCatalog.Get(id));
-        public bool CanBuy(ShopItem item) => item != null && !Owns(item) && Data.coins >= item.price;
+        public bool CanBuy(ShopItem item) =>
+            item != null && Data.coins >= item.price && (item.Consumable ? !IsFull(item) : !Owns(item));
 
         public ShopItem Wallpaper => ShopCatalog.Get(Data.wallpaper) ?? ShopCatalog.Get(ShopCatalog.DefaultWallpaper);
         public ShopItem Floor => ShopCatalog.Get(Data.floor) ?? ShopCatalog.Get(ShopCatalog.DefaultFloor);
@@ -186,6 +190,7 @@ namespace PhotoIdle
         public bool Buy(ShopItem item)
         {
             if (!CanBuy(item)) return false;
+            if (item.Consumable) return Eat(item);   // 음식은 갖지 않고 바로 먹음 (방은 그대로)
             Data.coins -= item.price;
             Data.shopItems.Add(item.id);
             if (item.kind != ShopKind.Furniture) ApplyStyle(item, false);
@@ -221,6 +226,32 @@ namespace PhotoIdle
             RoomChanged?.Invoke();
         }
 
+        // ───────────── 배고픔 · 목마름 ─────────────
+
+        public const float NeedMax = 100f;
+        public float Hunger => Data.hunger;
+        public float Thirst => Data.thirst;
+
+        void DecayNeeds(double seconds)
+        {
+            Data.hunger = Mathf.Max(0f, Data.hunger - (float)(hungerPerHour * seconds / 3600.0));
+            Data.thirst = Mathf.Max(0f, Data.thirst - (float)(thirstPerHour * seconds / 3600.0));
+        }
+
+        /// <summary>이 음식이 채우는 게이지가 모두 가득이면 못 삼 (배불러요 / 목 안 말라요).</summary>
+        public bool IsFull(ShopItem food) =>
+            food != null && (food.hunger <= 0 || Data.hunger >= NeedMax - 0.5f) && (food.thirst <= 0 || Data.thirst >= NeedMax - 0.5f);
+
+        /// <summary>음식·음료를 사서 바로 먹습니다.</summary>
+        bool Eat(ShopItem food)
+        {
+            Data.coins -= food.price;
+            Data.hunger = Mathf.Min(NeedMax, Data.hunger + food.hunger);
+            Data.thirst = Mathf.Min(NeedMax, Data.thirst + food.thirst);
+            Save();
+            return true;
+        }
+
         public void ClaimOfflineReward()
         {
             Data.coins += PendingOfflineReward;
@@ -235,6 +266,7 @@ namespace PhotoIdle
         {
             if (Data.lastSaveUtcTicks <= 0) return;
             double elapsed = (DateTime.UtcNow - new DateTime(Data.lastSaveUtcTicks, DateTimeKind.Utc)).TotalSeconds;
+            if (elapsed > 0) DecayNeeds(elapsed);   // 꺼져 있던 동안에도 배고파지고 목말라짐
             if (elapsed < 60) return; // 1분 미만은 무시
             OfflineSeconds = Math.Min(elapsed, OfflineHoursMax * 3600.0);
             PendingOfflineReward = OfflineSeconds * CoinsPerSec;
@@ -254,7 +286,7 @@ namespace PhotoIdle
             }
 
             bool fresh = Data == null;
-            if (Data == null) Data = new SaveData { coins = 300, room = ShopCatalog.DefaultRoom }; // 시작 코인: 바로 뽑기 체험 가능
+            if (Data == null) Data = new SaveData { coins = 300, room = ShopCatalog.DefaultRoom, hasNeeds = true }; // 시작 코인: 바로 뽑기 체험 가능
             if (Data.owned == null) Data.owned = new List<OwnedPhoto>();
             if (Data.shopItems == null) Data.shopItems = new List<string>();
             MigrateSave(fresh);
@@ -262,6 +294,9 @@ namespace PhotoIdle
             if (ShopCatalog.Get(Data.wallpaper) == null) Data.wallpaper = ShopCatalog.DefaultWallpaper;
             if (ShopCatalog.Get(Data.floor) == null) Data.floor = ShopCatalog.DefaultFloor;
             if (!Owns(ShopCatalog.Get(Data.room))) Data.room = ShopCatalog.DefaultRoom;
+            if (!Data.hasNeeds) { Data.hunger = Data.thirst = NeedMax; Data.hasNeeds = true; }   // 배고픔이 없던 예전 저장
+            Data.hunger = Mathf.Clamp(Data.hunger, 0f, NeedMax);
+            Data.thirst = Mathf.Clamp(Data.thirst, 0f, NeedMax);
             if (Data.placements == null) Data.placements = new List<FurniturePlacement>();
             Data.placements.RemoveAll(p => p == null || ShopCatalog.Get(p.id) == null);
             Data.owned.RemoveAll(o => PhotoCatalog.Get(o.id) == null);
@@ -299,7 +334,7 @@ namespace PhotoIdle
         [ContextMenu("Reset Save Data")]
         public void ResetSave()
         {
-            Data = new SaveData { coins = 300, room = ShopCatalog.DefaultRoom };
+            Data = new SaveData { coins = 300, room = ShopCatalog.DefaultRoom, hasNeeds = true };
             _owned = new Dictionary<string, OwnedPhoto>();
             PendingOfflineReward = 0;
             Save();

@@ -32,7 +32,12 @@ namespace PhotoIdle
         Transform _bouncing;                   // 물 준 뒤 통통 튀는 화분
         Vector3 _bounceBase = Vector3.one;
 
-        static readonly string[] ComputerLines = { "방송 준비 중!", "타닥타닥…", "댓글 확인해야지~", "편집 중…", "오늘 썸네일 뭐로 하지?" };
+        static readonly string[] ComputerLines =
+        {
+            "방송 준비 중!", "타닥타닥…", "댓글 확인해야지~", "편집 중…", "오늘 썸네일 뭐로 하지?",
+            "방송 시작합니다~!", "채팅 읽는 중…", "슈퍼챗 읽어줄게!", "다시보기 올려야지", "오늘 컨텐츠는 이거야!",
+            "방송 제목 뭐로 하지~", "커뮤니티 공지 올려야지", "모델 움직임 체크!",
+        };
         static readonly string[] ReadLines = { "어떤 책을 읽을까~", "음… 재밌다!", "한 장만 더…" };
 
         // ───────── 집어 들기 ─────────

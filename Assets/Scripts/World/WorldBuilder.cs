@@ -795,9 +795,12 @@ namespace PhotoIdle
             bed.back = back;
 
             // 이불 덮개: 몸이 들어간 자리가 볼록하게 솟은 그림
-            var blanketSprite = back
-                ? Bed.MakeMound(Art.Load("bed_blanket_back", pivotPx), BedBackChinPx, true)
-                : Bed.MakeMound(Art.Load("bed_blanket", pivotPx), BedPillowPx, false);
+            // 숨쉬는 동안 이불이 들썩이게 들이쉰 정도마다 그림을 만들어 둡니다 (첫 그림 = 내쉼)
+            var blanketFrames = back
+                ? Bed.MakeMoundFrames(Art.Load("bed_blanket_back", pivotPx), BedBackChinPx, true)
+                : Bed.MakeMoundFrames(Art.Load("bed_blanket", pivotPx), BedPillowPx, false);
+            var blanketSprite = blanketFrames[0];
+            if (blanketSprite != null) bed.blanketFrames = blanketFrames;
             if (blanketSprite != null)
             {
                 var b = NewSprite(bedSr.transform, "Blanket", blanketSprite, bedSr.transform.position);

@@ -55,14 +55,40 @@ namespace PhotoIdle
             _brain = StartCoroutine(Brain());
         }
 
+        // 라코코는 버튜버: 혼잣말·반응이 방송하는 사람 말투
         static readonly string[] IdleLines =
         {
-            "오늘 뭐 하지~", "방송 각 나왔다!", "배고파…", "조금만 쉬자", "흥얼흥얼~", "다들 보고 있어?"
+            "오늘 뭐 하지~", "방송 각 나왔다!", "조금만 쉬자", "흥얼흥얼~", "다들 보고 있어?",
+            "라코코 등장~!", "오늘 방송 몇 시에 켜지?", "구독이랑 좋아요 부탁해~", "채팅창 다들 안녕~",
+            "오늘은 노래 방송 할까?", "게임 방송도 재밌겠다!", "썸네일 뭐로 하지…", "클립 따준 사람 누구야~ 고마워!",
+            "다음 콜라보는 누구랑 하지?", "새 의상 공개 언제 하지?", "목 풀어야지~ 아아아~", "알림 설정 했지?",
+            "팬아트 너무 좋아…!", "구독자 이벤트 뭐 하지?", "오늘도 와줘서 고마워!", "라코코 귀엽다고? 알지~",
+            "슈퍼챗 감사합니다~!", "마이크 테스트, 하나 둘~", "방장 일 하기 바쁘다 바빠",
         };
         static readonly string[] TapLines =
         {
-            "앗! 깜짝이야", "불렀어?", "헤헤", "간지러워~", "코인 줄게!"
+            "앗! 깜짝이야", "불렀어?", "헤헤", "간지러워~", "코인 줄게!",
+            "라코코 불렀어?", "앗, 지금 방송 중이야!", "채팅 쳐줘서 고마워~", "후원 감사합니다!", "헤헤, 들켰다",
         };
+        static readonly string[] WakeLines = { "잘 잤다~", "굿모닝~ 방송 켜야지!", "으음… 몇 시야?", "꿈에서 구독자 100만 됐어!" };
+        // 배고픔·목마름이 낮을 때 (GameManager.Hunger / Thirst, 0~100)
+        static readonly string[] HungryLines = { "배고파…", "꼬르륵… 방송 중에 들리면 안 되는데", "뭐 먹을 거 없나~", "컵라면 먹고 싶다…" };
+        static readonly string[] ThirstyLines = { "목말라…", "물 마시고 방송해야지", "목이 칼칼해…", "시원한 거 마시고 싶다~" };
+        static readonly string[] EatLines = { "냠냠! 맛있다~", "잘 먹겠습니다!", "먹방 각이다!", "배부르다~" };
+        static readonly string[] DrinkLines = { "꿀꺽꿀꺽~", "캬~ 시원해!", "목이 살았다!", "이제 노래할 수 있어~" };
+
+        /// <summary>방에 있는 주인공 (상점에서 먹을 것을 사면 반응합니다).</summary>
+        public static CharacterWander Hero { get; private set; }
+
+        static string Pick(string[] lines) => lines[Random.Range(0, lines.Length)];
+
+        /// <summary>상점에서 산 음식을 먹거나 마십니다: 말풍선으로 반응 (자고 있으면 깨지 않고 잠꼬대).</summary>
+        public void Fed(ShopItem food)
+        {
+            if (food == null) return;
+            if (_sleeping) { GameUI.I?.ShowBubble(transform, "음냐… 맛있겠다…", 1.6f); return; }
+            GameUI.I?.ShowBubble(transform, Pick(food.IsDrink ? DrinkLines : EatLines), 1.8f);
+        }
 
         Coroutine _brain;
         bool _busyReacting;
@@ -102,6 +128,7 @@ namespace PhotoIdle
 
         void Start()
         {
+            Hero = this;
             HeadHeight = sprites != null ? sprites.Height * 0.8f : 1.15f;
             _brain = StartCoroutine(Brain());
         }
@@ -121,6 +148,7 @@ namespace PhotoIdle
                 body.sortingOrder = bed.HeadOrder;
                 var head = sprites?.Sleeping(0f, bed.back, bed.flip);
                 if (head != null) body.sprite = head;
+                bed.Breathe(Time.time);   // 숨쉴 때마다 이불이 들썩
                 return;
             }
 
@@ -182,7 +210,12 @@ namespace PhotoIdle
         IEnumerator Talk()
         {
             if (sprites != null) _dir = HeroSpriteSet.FrontDir; // 말할 때는 화면 쪽을 봅니다
-            GameUI.I?.ShowBubble(transform, IdleLines[Random.Range(0, IdleLines.Length)], 2.2f);
+            // 배고프거나 목마르면 그 말을 더 자주 합니다
+            var gm = GameManager.I;
+            string line = gm != null && gm.Hunger < 30f && Random.value < 0.6f ? Pick(HungryLines)
+                        : gm != null && gm.Thirst < 30f && Random.value < 0.6f ? Pick(ThirstyLines)
+                        : Pick(IdleLines);
+            GameUI.I?.ShowBubble(transform, line, 2.2f);
             yield return new WaitForSeconds(2.4f);
         }
 
@@ -247,7 +280,7 @@ namespace PhotoIdle
                 yield return new WaitForSeconds(3.2f);
             }
             WakeUp();
-            GameUI.I?.ShowBubble(transform, "잘 잤다~", 1.4f);
+            GameUI.I?.ShowBubble(transform, Pick(WakeLines), 1.6f);
             yield return new WaitForSeconds(1.2f);
         }
 
@@ -301,7 +334,7 @@ namespace PhotoIdle
             _breathRate = 1f; // 졸다가 눌렸을 때
             _dozing = false;
             visual.localScale = new Vector3(Mathf.Sign(visual.localScale.x), 1f, 1f);
-            GameUI.I?.ShowBubble(transform, TapLines[Random.Range(0, TapLines.Length)], 1.2f);
+            GameUI.I?.ShowBubble(transform, Pick(TapLines), 1.2f);
 
             for (float t = 0; t < 0.3f; t += Time.deltaTime) // 깡충 (1px 단위)
             {

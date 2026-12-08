@@ -57,6 +57,10 @@ namespace PhotoIdle
         public string floor = ShopCatalog.DefaultFloor;
         public string room = "";   // 방 크기 (상점 '방' 탭). 비어 있으면 예전 저장
         public List<FurniturePlacement> placements = new List<FurniturePlacement>(); // 옮긴 가구 자리
+
+        // 라코코의 배고픔·목마름 (0 = 텅 빔, 100 = 가득). 시간이 지나면 줄고, 상점의 음식·음료로 채웁니다
+        public float hunger = 100f, thirst = 100f;
+        public bool hasNeeds;   // 예전 저장(배고픔이 없던 때)이면 false → 처음 읽을 때 가득 채워 줌
     }
 
     /// <summary>
