@@ -749,7 +749,8 @@ namespace PhotoIdle
             bed.sideCell = sideCell;
             bed.flip = flip;
 
-            var blanketSprite = Art.Load("bed_blanket", pivotPx);
+            // 이불 덮개: 몸이 들어간 자리가 볼록하게 솟은 그림
+            var blanketSprite = Bed.MakeMound(Art.Load("bed_blanket", pivotPx), BedPillowPx);
             if (blanketSprite != null)
             {
                 var b = NewSprite(bedSr.transform, "Blanket", blanketSprite, bedSr.transform.position);

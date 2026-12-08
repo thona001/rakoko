@@ -116,10 +116,9 @@ namespace PhotoIdle
 
             if (_sleeping && bed != null)
             {
-                // 침대 그림과 이불 덮개 사이에 머리를 그립니다
-                _breathTime += Time.deltaTime * _breathRate;
+                // 침대 그림과 이불 덮개 사이에 머리를 그립니다 (몸은 볼록한 이불 아래). 자는 동안은 가만히
                 body.sortingOrder = bed.sortingOrder + 1;
-                var head = sprites?.Sleeping(_breathTime);
+                var head = sprites?.Sleeping(0f);
                 if (head != null) body.sprite = head;
                 return;
             }
@@ -129,7 +128,8 @@ namespace PhotoIdle
                 if (_walking) _walkTime += Time.deltaTime;
                 if (!_walking) _breathTime += Time.deltaTime * _breathRate;
                 bool eyesClosed = Blinking() || (_dozing && !_walking); // 걸을 때도 같은 타이머로 깜빡임
-                body.sprite = _walking ? sprites.Walk(_dir, _walkTime, eyesClosed) : sprites.Breathing(_dir, _breathTime, eyesClosed);
+                // 가구를 쓰거나 조는 동안은 숨쉬기로 들썩이지 않고 가만히 (눈만 깜빡임)
+                body.sprite = _walking ? sprites.Walk(_dir, _walkTime, eyesClosed) : sprites.Breathing(_dir, StandStill ? 0f : _breathTime, eyesClosed);
             }
         }
 

@@ -274,13 +274,7 @@ namespace PhotoIdle
         {
             bool computer = f.use == FurnitureUse.Computer;
             _dir = f.faceDir;
-            if (f.hasSeat)
-            {
-                _seat = f;
-                transform.position = f.seatPos - Vector2.up * SeatDrop;
-                if (f.seatFront != null) f.seatFront.enabled = true;
-                AudioManager.Play(Sfx.Tick, 0.6f); // 털썩
-            }
+            if (f.hasSeat) yield return SitDown(f);
 
             if (computer)
             {
@@ -306,10 +300,91 @@ namespace PhotoIdle
                 }
                 yield return null;
             }
+            // 컴퓨터를 끄고 의자에서 일어나 내려옴
+            if (_screen != null) { _screen.SetOn(false); _screen = null; }
+            _typing = false;
+            _keyVariant = 0;
+            GameUI.I?.ShowBubble(transform, computer ? "오늘은 여기까지!" : "영차", 1.2f);
+            if (_seat != null) yield return StandUp();
             EndActivity();
             _dir = HeroSpriteSet.FrontDir;
-            GameUI.I?.ShowBubble(transform, computer ? "오늘은 여기까지!" : "영차", 1.2f);
-            yield return new WaitForSeconds(1f);
+            yield return new WaitForSeconds(0.8f);
+        }
+
+        // ───────── 의자에 앉기 / 일어나기 ─────────
+
+        const float SitHopTime = 0.26f, SitDownTime = 0.2f, SitPlopTime = 0.14f, StandUpTime = 0.16f;
+
+        static Vector2 SnapPx(Vector2 p) => new Vector2(Mathf.Round(p.x * Art.PPU) / Art.PPU, Mathf.Round(p.y * Art.PPU) / Art.PPU);
+
+        /// <summary>의자 쪽으로 폴짝 올라가서, 다리를 접으며 방석 위로 털썩 앉습니다.</summary>
+        IEnumerator SitDown(Furniture f)
+        {
+            _seat = f;
+            _seatK = 0f;
+            _seatHop = true;   // 올라가는 동안은 의자 등받이 덮개 없이
+            _dir = f.faceDir;
+            Vector2 from = transform.position, to = f.seatPos;
+            for (float t = 0f; t < SitHopTime; t += Time.deltaTime)
+            {
+                float u = t / SitHopTime;
+                transform.position = SnapPx(Vector2.Lerp(from, to, u) + Vector2.up * (Mathf.Sin(u * Mathf.PI) * 5f / Art.PPU));
+                yield return null;
+            }
+            transform.position = to;
+            _seatHop = false;
+            if (f.seatFront != null) f.seatFront.enabled = true;
+
+            // 무릎을 접으며 내려앉음: 다리가 방석 아래로 접혀 들어가고 몸이 내려감
+            for (float t = 0f; t < SitDownTime; t += Time.deltaTime)
+            {
+                float u = t / SitDownTime;
+                _seatK = u * u;
+                transform.position = SnapPx(to - Vector2.up * (SeatDrop * _seatK));
+                yield return null;
+            }
+            _seatK = 1f;
+            transform.position = to - Vector2.up * SeatDrop;
+            AudioManager.Play(Sfx.Tick, 0.6f); // 털썩
+
+            // 방석에 앉는 순간 살짝 눌렸다가 펴짐
+            float sx = Mathf.Sign(visual.localScale.x);
+            for (float t = 0f; t < SitPlopTime; t += Time.deltaTime)
+            {
+                float u = t / SitPlopTime;
+                visual.localScale = new Vector3(sx * (1f + 0.04f * Mathf.Sin(u * Mathf.PI)), 1f - 0.07f * Mathf.Sin(u * Mathf.PI), 1f);
+                yield return null;
+            }
+            visual.localScale = new Vector3(sx, 1f, 1f);
+        }
+
+        /// <summary>다리를 펴며 일어나서 의자 옆 칸으로 폴짝 내려옵니다.</summary>
+        IEnumerator StandUp()
+        {
+            var f = _seat;
+            if (f == null) yield break;
+            Vector2 seat = f.seatPos;
+            for (float t = 0f; t < StandUpTime; t += Time.deltaTime)
+            {
+                float u = t / StandUpTime;
+                _seatK = 1f - u;
+                transform.position = SnapPx(seat - Vector2.up * (SeatDrop * _seatK));
+                yield return null;
+            }
+            _seatK = 0f;
+            if (f.seatFront != null) f.seatFront.enabled = false;
+            _seatHop = true;
+            Vector2 to = room.CellToWorld(f.standCell);
+            for (float t = 0f; t < SitHopTime; t += Time.deltaTime)
+            {
+                float u = t / SitHopTime;
+                transform.position = SnapPx(Vector2.Lerp(seat, to, u) + Vector2.up * (Mathf.Sin(u * Mathf.PI) * 5f / Art.PPU));
+                yield return null;
+            }
+            transform.position = to;
+            _seat = null;
+            _seatHop = false;
+            _seatK = 1f;
         }
 
         IEnumerator WaterPlant(Furniture f)
@@ -438,6 +513,9 @@ namespace PhotoIdle
                 transform.position = room.CellToWorld(_seat.standCell);
                 _seat = null;
             }
+            _seatK = 1f;
+            _seatHop = false;
+            if (visual != null) visual.localScale = new Vector3(Mathf.Sign(visual.localScale.x), 1f, 1f);
             if (_screen != null) { _screen.SetOn(false); _screen = null; }
             _typing = false;
             _keyVariant = 0;
@@ -454,22 +532,33 @@ namespace PhotoIdle
         /// <summary>앉았을 때 서 있을 때보다 내려가는 높이 (유닛).</summary>
         public static float SeatDrop = 0.1875f; // 6px: 방석에 폭 앉음
 
-        static readonly Dictionary<Sprite, Sprite> _seated = new Dictionary<Sprite, Sprite>();
+        static readonly Dictionary<(Sprite, int), Sprite> _seated = new Dictionary<(Sprite, int), Sprite>();
 
-        /// <summary>다리를 잘라낸 앉은 그림. 남은 부분은 서 있을 때와 같은 자리에 그려지도록 피벗을 맞춥니다.</summary>
-        static Sprite Seated(Sprite s)
+        /// <summary>앉는 정도 (0 = 서 있음, 1 = 다 앉음). 앉고 일어나는 동안 다리를 조금씩 접습니다.</summary>
+        float _seatK = 1f;
+        /// <summary>의자로 폴짝 올라가거나 내려오는 중 (아직 방석 위가 아님).</summary>
+        bool _seatHop;
+
+        /// <summary>
+        /// 다리를 아래에서 cutPx 줄만큼 잘라낸 앉은 그림 (다리가 방석 아래로 접힘).
+        /// 남은 부분은 서 있을 때와 같은 자리에 그려지도록 피벗을 맞춥니다.
+        /// </summary>
+        static Sprite Seated(Sprite s, int cutPx)
         {
-            if (s == null || SeatCutPx <= 0) return s;
-            if (_seated.TryGetValue(s, out var c) && c != null) return c;
+            if (s == null || cutPx <= 0) return s;
+            if (_seated.TryGetValue((s, cutPx), out var c) && c != null) return c;
             var r = s.rect;
-            int cut = Mathf.Min(SeatCutPx, (int)r.height - 1);
+            int cut = Mathf.Min(cutPx, (int)r.height - 1);
             var pivotPx = new Vector2(s.pivot.x, s.pivot.y - cut);
             c = Sprite.Create(s.texture, new Rect(r.x, r.y + cut, r.width, r.height - cut),
                 new Vector2(pivotPx.x / r.width, pivotPx.y / (r.height - cut)), s.pixelsPerUnit, 0, SpriteMeshType.FullRect);
-            c.name = s.name + "_seated";
-            _seated[s] = c;
+            c.name = s.name + "_seated" + cut;
+            _seated[(s, cutPx)] = c;
             return c;
         }
+
+        /// <summary>가구를 쓰거나 조는 동안: 숨쉬기 프레임을 멈추고 가만히 있습니다.</summary>
+        bool StandStill => _using != null || _seat != null || _dozing || _typing || _watering;
 
         /// <summary>LateUpdate 에서 먼저 처리하는 특별한 자세. true 면 평소 그림 갱신을 건너뜁니다.</summary>
         bool UpdateSpecialPose()
@@ -477,18 +566,17 @@ namespace PhotoIdle
             if (_held) { UpdateHeld(); return true; }
             if (_seat != null && sprites != null)
             {
-                _breathTime += Time.deltaTime;
-                body.sortingOrder = _seat.seatOrder; // 방석 위, 등받이 뒤
-                var s = sprites.Breathing(_seat.faceDir, _breathTime);
+                // 방석 위, 등받이 뒤. 폴짝 오르내리는 동안은 서 있는 자리 기준 (의자 앞에 있으면 앞에)
+                body.sortingOrder = _seatHop ? Mathf.Max(_seat.seatOrder, IsoRoom.SortOrder(transform.position.y)) : _seat.seatOrder;
+                var s = sprites.Breathing(_seat.faceDir, 0f, Blinking()); // 앉아 있는 동안은 가만히 (눈만 깜빡)
                 if (_typing) s = ArmFrame(s, _seat.faceDir, HeroArms.Pose.Type, _keyVariant);
-                body.sprite = Seated(s);
+                body.sprite = Seated(s, Mathf.RoundToInt(SeatCutPx * _seatK));
                 return true;
             }
             if ((_typing || _watering) && sprites != null) // 의자 없이 서서 컴퓨터 / 물 주기
             {
-                _breathTime += Time.deltaTime;
                 body.sortingOrder = IsoRoom.SortOrder(transform.position.y);
-                var s = sprites.Breathing(_dir, _breathTime);
+                var s = sprites.Breathing(_dir, 0f, Blinking()); // 가만히 서서
                 body.sprite = _typing ? ArmFrame(s, _dir, HeroArms.Pose.Type, _keyVariant)
                                       : ArmFrame(s, _dir, HeroArms.Pose.Water, 1);
                 return true;
