@@ -39,7 +39,7 @@ namespace PhotoIdle
         static readonly Vector2 AlongDir = new Vector2(-0.894f, 0.447f);  // 머리 → 발
         static readonly Vector2 AcrossDir = new Vector2(0.912f, 0.41f);   // 침대 폭 방향
         const float BodyStart = 5f;    // 턱에서 어깨까지 (픽셀)
-        const float BodyLength = 27f;  // 어깨에서 발끝까지 (픽셀)
+        const float BodyLength = 23f;  // 어깨에서 발끝까지 (픽셀). 머리가 발 쪽으로 내려온 만큼 짧게 (발끝이 침대 발판을 넘지 않게)
 
         // 몸 부분별 볼록한 덩어리: 가운데 (길이 비율), 길이 반지름 (비율), 폭 반지름 (픽셀), 높이 (픽셀)
         static readonly Vector4[] Blobs =
