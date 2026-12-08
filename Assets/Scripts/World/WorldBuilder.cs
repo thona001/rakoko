@@ -374,6 +374,8 @@ namespace PhotoIdle
             {
                 GM.RoomChanged -= Rebuild;
                 GM.RoomChanged += Rebuild;
+                GM.DeliveryAdded -= OnDeliveryAdded;
+                GM.DeliveryAdded += OnDeliveryAdded;
             }
             return _hero;
         }
@@ -417,6 +419,24 @@ namespace PhotoIdle
             BuildFloor(_contents, _room, floor);
             _walls = BuildWalls(_contents, _room, wall);
             _bed = BuildProps(_contents, _room);
+            BuildDeliveries();
+        }
+
+        /// <summary>시켜 놓고 아직 안 먹은 배달 봉투들을 바닥에 놓습니다.</summary>
+        static void BuildDeliveries()
+        {
+            if (GM == null || GM.Data.deliveries == null) return;
+            Vector2Int? heroCell = _hero != null ? _room.WorldToCell(_hero.transform.position) : (Vector2Int?)null;
+            foreach (var d in GM.Data.deliveries.ToArray()) DeliveryBag.Spawn(_contents, _room, d, heroCell);
+        }
+
+        /// <summary>'배달시키기' 로 막 시킨 음식: 빈 바닥에 흰 봉투가 놓입니다.</summary>
+        static void OnDeliveryAdded(Delivery d)
+        {
+            if (_room == null || _contents == null) return;
+            Vector2Int? heroCell = _hero != null ? _room.WorldToCell(_hero.transform.position) : (Vector2Int?)null;
+            var bag = DeliveryBag.Spawn(_contents, _room, d, heroCell);
+            if (bag != null) AudioManager.Play(Sfx.Open, 0.5f);
         }
 
         static void SetupCamera()

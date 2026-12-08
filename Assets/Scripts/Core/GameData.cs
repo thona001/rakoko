@@ -61,6 +61,21 @@ namespace PhotoIdle
         // 라코코의 배고픔·목마름 (0 = 텅 빔, 100 = 가득). 시간이 지나면 줄고, 상점의 음식·음료로 채웁니다
         public float hunger = 100f, thirst = 100f;
         public bool hasNeeds;   // 예전 저장(배고픔이 없던 때)이면 false → 처음 읽을 때 가득 채워 줌
+
+        // 게임 안 시간 (분). 0년 0일 0시 0분부터 흐르고, 현실 1초 = 게임 1분 (현실 1분 = 게임 1시간). 꺼져 있던 동안에도 흐름
+        public double gameMinutes;
+        // 방송 일정을 정하는 씨앗 (저장마다 다른 일정). 0 이면 처음 읽을 때 정함
+        public int streamSeed;
+        // 배달시킨 음식: 방 바닥에 놓인 흰 봉투 (라코코가 가서 열어 먹으면 없어짐)
+        public List<Delivery> deliveries = new List<Delivery>();
+    }
+
+    /// <summary>배달 봉투 하나: 음식 id 와 놓인 칸. 칸이 정해지지 않았으면 c = -1 (방을 만들 때 빈 바닥에 놓음).</summary>
+    [Serializable]
+    public class Delivery
+    {
+        public string id;
+        public int c = -1, r = -1;
     }
 
     /// <summary>

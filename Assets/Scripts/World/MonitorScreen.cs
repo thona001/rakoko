@@ -14,7 +14,17 @@ namespace PhotoIdle
         public const int Cols = ScreenX1 - ScreenX0 + 1; // 8
         public const int Rows = ScreenRows;              // 7
 
-        enum Mode { Code, Stream, Chat }
+        /// <summary>화면: 코딩(작업) / 방송 화면 / 채팅.</summary>
+        public enum Mode { Code, Stream, Chat }
+
+        Mode[] _allowed; // 이 화면들 중에서만 고름 (null = 모두). 방송 일정에 맞춰 CharacterWander 가 정함
+
+        /// <summary>보여 줄 화면을 정합니다 (몇 초마다 이 중에서 바뀜). 아무것도 안 주면 모든 화면.</summary>
+        public void SetModes(params Mode[] modes)
+        {
+            _allowed = modes != null && modes.Length > 0 ? modes : null;
+            if (On) { PickMode(); Draw(); }
+        }
 
         SpriteRenderer _sr;
         Texture2D _tex;
@@ -131,6 +141,15 @@ namespace PhotoIdle
         void PickMode()
         {
             var old = _mode;
+            if (_allowed != null)
+            {
+                _mode = _allowed[Random.Range(0, _allowed.Length)];
+                if (_mode == old && _allowed.Length > 1 && Random.value < 0.5f) _mode = _allowed[(System.Array.IndexOf(_allowed, old) + 1) % _allowed.Length];
+                _modeUntil = Time.time + Random.Range(3.5f, 6f);
+                if (_mode == Mode.Code) NewPage();
+                if (_mode == Mode.Chat) for (int i = 0; i < _chatLen.Length; i++) { _chatLen[i] = Random.Range(2, Cols - 1); _chatColor[i] = ChatInk[Random.Range(0, ChatInk.Length)]; }
+                return;
+            }
             float r = Random.value;
             _mode = r < 0.45f ? Mode.Code : r < 0.75f ? Mode.Stream : Mode.Chat;
             if (_mode == old && Random.value < 0.5f) _mode = (Mode)(((int)_mode + 1) % 3);

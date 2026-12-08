@@ -59,16 +59,17 @@ namespace PhotoIdle
         static readonly string[] IdleLines =
         {
             "오늘 뭐 하지~", "방송 각 나왔다!", "조금만 쉬자", "흥얼흥얼~", "다들 보고 있어?",
-            "라코코 등장~!", "오늘 방송 몇 시에 켜지?", "구독이랑 좋아요 부탁해~", "채팅창 다들 안녕~",
+            "라코코 등장~!", "오늘 방송 몇 시에 켜지?", "팔로우랑 구독 부탁해~", "키몽이들 뭐 하고 있을까~",
             "오늘은 노래 방송 할까?", "게임 방송도 재밌겠다!", "썸네일 뭐로 하지…", "클립 따준 사람 누구야~ 고마워!",
             "다음 콜라보는 누구랑 하지?", "새 의상 공개 언제 하지?", "목 풀어야지~ 아아아~", "알림 설정 했지?",
             "팬아트 너무 좋아…!", "구독자 이벤트 뭐 하지?", "오늘도 와줘서 고마워!", "라코코 귀엽다고? 알지~",
-            "슈퍼챗 감사합니다~!", "마이크 테스트, 하나 둘~", "방장 일 하기 바쁘다 바빠",
+            "어제 치즈 보내준 키몽이들 고마워~!", "마이크 테스트, 하나 둘~", "방장 일 하기 바쁘다 바빠",
+            "팬카페 구경 가야지~", "오늘 운세 어떠려나~", "라동부한테 연락 왔나?", "아츄츄… 화장실 추워!",
         };
         static readonly string[] TapLines =
         {
             "앗! 깜짝이야", "불렀어?", "헤헤", "간지러워~", "코인 줄게!",
-            "라코코 불렀어?", "앗, 지금 방송 중이야!", "채팅 쳐줘서 고마워~", "후원 감사합니다!", "헤헤, 들켰다",
+            "라코코 불렀어?", "키몽이 왔어?", "채팅 쳐줘서 고마워~", "치즈 감사합니다!", "헤헤, 들켰다",
         };
         static readonly string[] WakeLines = { "잘 잤다~", "굿모닝~ 방송 켜야지!", "으음… 몇 시야?", "꿈에서 구독자 100만 됐어!" };
         // 배고픔·목마름이 낮을 때 (GameManager.Hunger / Thirst, 0~100)
@@ -82,12 +83,13 @@ namespace PhotoIdle
 
         static string Pick(string[] lines) => lines[Random.Range(0, lines.Length)];
 
-        /// <summary>상점에서 산 음식을 먹거나 마십니다: 말풍선으로 반응 (자고 있으면 깨지 않고 잠꼬대).</summary>
+        /// <summary>'배달시키기' 로 음식을 시켰을 때: 말풍선으로 반응 (봉투가 오면 가서 먹음. 자고 있으면 잠꼬대).</summary>
         public void Fed(ShopItem food)
         {
             if (food == null) return;
             if (_sleeping) { GameUI.I?.ShowBubble(transform, "음냐… 맛있겠다…", 1.6f); return; }
-            GameUI.I?.ShowBubble(transform, Pick(food.IsDrink ? DrinkLines : EatLines), 1.8f);
+            if (_inSession) return; // 방송 중: 곧 "배달 왔다" 하고 받으러 감
+            GameUI.I?.ShowBubble(transform, food.IsDrink ? "오, 마실 거 왔다!" : "배달 왔다~! 냠냠 해야지", 1.6f);
         }
 
         Coroutine _brain;
@@ -167,6 +169,11 @@ namespace PhotoIdle
             yield return new WaitForSeconds(0.5f);
             while (true)
             {
+                // 바닥에 배달 봉투가 있으면 먼저 먹고, 방송 일정이면 컴퓨터로
+                var bag = DeliveryBag.Pending;
+                if (bag != null) { yield return FetchDelivery(bag); EndActivity(); yield return new WaitForSeconds(0.4f); continue; }
+                if (WantsDesk()) { yield return GoToDesk(); yield return new WaitForSeconds(0.5f); continue; }
+
                 int r = Random.Range(0, 100);
                 if (r < 42) yield return WalkTo(room.RandomWalkableCell());
                 else if (r < 58) yield return UseRandomFurniture(); // 컴퓨터·화분·책장… 스스로 쓰기
@@ -250,11 +257,19 @@ namespace PhotoIdle
             _breathRate = 0.5f;
             _dozing = true;
             float until = Time.time + napTime;
+            float nextZ = 0f;
+            string wake = null;
             while (Time.time < until)
             {
-                GameUI.I?.ShowBubble(transform, "Zzz…", Mathf.Min(3.5f, until - Time.time));
-                yield return new WaitForSeconds(Mathf.Min(3.8f, until - Time.time));
+                if ((wake = Interrupt()) != null) break;
+                if (Time.time >= nextZ)
+                {
+                    GameUI.I?.ShowBubble(transform, "Zzz…", Mathf.Min(3.5f, until - Time.time));
+                    nextZ = Time.time + 3.8f;
+                }
+                yield return null;
             }
+            if (wake != null) GameUI.I?.ShowBubble(transform, wake, 1.4f);
             _breathRate = 1f;
             _dozing = false;
             body.color = baseColor;
@@ -274,13 +289,20 @@ namespace PhotoIdle
             bed.SetOccupied(true);
 
             float until = Time.time + Random.Range(10f, 16f);
+            float nextZ = 0f;
+            string wake = null;
             while (Time.time < until)
             {
-                GameUI.I?.ShowBubble(transform, "Zzz…", 2.6f);
-                yield return new WaitForSeconds(3.2f);
+                if ((wake = Interrupt()) != null) break; // 방송 시간·배달이면 벌떡
+                if (Time.time >= nextZ)
+                {
+                    GameUI.I?.ShowBubble(transform, "Zzz…", 2.6f);
+                    nextZ = Time.time + 3.2f;
+                }
+                yield return null;
             }
             WakeUp();
-            GameUI.I?.ShowBubble(transform, Pick(WakeLines), 1.6f);
+            GameUI.I?.ShowBubble(transform, wake ?? Pick(WakeLines), 1.6f);
             yield return new WaitForSeconds(1.2f);
         }
 
@@ -319,6 +341,12 @@ namespace PhotoIdle
             double reward = GameManager.I.Tap();
             AudioManager.Play(Sfx.Coin, 0.7f);
             GameUI.I?.ShowFloatingText(transform.position + Vector3.up * HeadHeight, "+" + GameUI.FormatNum(reward));
+            if (_inSession)
+            {
+                // 방송·작업 중에는 자리에서 일어나지 않고 말로만 반응
+                GameUI.I?.ShowBubble(transform, SessionTapLine(), 1.4f);
+                return;
+            }
             if (!_busyReacting) StartCoroutine(React());
         }
 

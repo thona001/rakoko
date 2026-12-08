@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace PhotoIdle
 {
-    /// <summary>상점 창: 가구 / 벽지 / 바닥 / 방(크기) / 음식 탭. 방치 보상(코인)으로 사서 방을 꾸미고, 라코코에게 먹을 것을 사 줍니다.</summary>
+    /// <summary>상점 창: 가구 / 벽지 / 바닥 / 방(크기) 탭. 방치 보상(코인)으로 사서 방을 꾸밉니다. 음식은 '배달시키기' 창 (GameUI.Delivery.cs).</summary>
     public partial class GameUI
     {
         class ShopCard
@@ -14,10 +14,10 @@ namespace PhotoIdle
             public Text buyLabel, status;
         }
 
-        static readonly string[] ShopTabNames = { "가구", "벽지", "바닥", "방", "음식" }; // ShopKind 순서
+        static readonly string[] ShopTabNames = { "가구", "벽지", "바닥", "방" }; // ShopKind 순서 (음식은 배달시키기 창)
 
         ShopKind _shopTab = ShopKind.Furniture;
-        readonly Button[] _shopTabs = new Button[5];
+        readonly Button[] _shopTabs = new Button[4];
         RectTransform _shopGrid;
         ScrollRect _shopScroll;
         Text _shopInfo;
@@ -34,25 +34,34 @@ namespace PhotoIdle
                 Place((RectTransform)_shopTabs[i].transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2((i - (_shopTabs.Length - 1) / 2f) * 250, -76), new Vector2(230, 92));
             }
 
+            BuildCardArea(win, out _shopGrid, out _shopScroll);
+
+            _shopInfo = AddText(win, "Info", "", 26, TextAnchor.MiddleCenter, TextSoft);
+            Place(_shopInfo.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 34), new Vector2(1400, 44));
+        }
+
+        /// <summary>창 안에 카드 칸 (5열, 넘치면 위아래로 굴림 + 오른쪽 스크롤바). 상점·배달 창이 같이 씁니다.</summary>
+        void BuildCardArea(RectTransform win, out RectTransform grid, out ScrollRect scroll)
+        {
             var bg = NewRect("GridBg", win);
             Place(bg, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -184), new Vector2(1420, 640));
             UISkin.Sliced(bg.gameObject, "slot");
 
-            // 두 줄이 넘으면(음식) 위아래로 굴려 봅니다
+            // 두 줄이 넘으면 위아래로 굴려 봅니다
             var view = NewRect("View", win);
             Place(view, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -194), new Vector2(1400, 620));
             view.gameObject.AddComponent<RectMask2D>();
             var viewHit = view.gameObject.AddComponent<Image>();   // 빈 곳에서도 휠·끌기가 되게 (보이지 않음)
             viewHit.color = new Color(0, 0, 0, 0);
-            _shopGrid = NewRect("Grid", view);
-            Place(_shopGrid, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -10), new Vector2(1380, 600));
-            var fit = _shopGrid.gameObject.AddComponent<ContentSizeFitter>();
+            grid = NewRect("Grid", view);
+            Place(grid, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -10), new Vector2(1380, 600));
+            var fit = grid.gameObject.AddComponent<ContentSizeFitter>();
             fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            _shopScroll = view.gameObject.AddComponent<ScrollRect>();
-            _shopScroll.content = _shopGrid;
-            _shopScroll.horizontal = false;
-            _shopScroll.movementType = ScrollRect.MovementType.Clamped;
-            _shopScroll.scrollSensitivity = 60f;
+            scroll = view.gameObject.AddComponent<ScrollRect>();
+            scroll.content = grid;
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 60f;
             // 오른쪽 스크롤바 (줄이 넘칠 때만 보임): 파인 홈 + 파란 손잡이
             var bar = NewRect("Scrollbar", win);
             Place(bar, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(722, -204), new Vector2(28, 600));
@@ -68,17 +77,14 @@ namespace PhotoIdle
             sb.direction = Scrollbar.Direction.BottomToTop;
             sb.transition = Selectable.Transition.None;
             sb.navigation = new Navigation { mode = Navigation.Mode.None };
-            _shopScroll.verticalScrollbar = sb;
-            _shopScroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
-            var grid = _shopGrid.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(256, 290);
-            grid.spacing = new Vector2(24, 20);
-            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            grid.constraintCount = 5;
-            grid.childAlignment = TextAnchor.UpperCenter;
-
-            _shopInfo = AddText(win, "Info", "", 26, TextAnchor.MiddleCenter, TextSoft);
-            Place(_shopInfo.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 34), new Vector2(1400, 44));
+            scroll.verticalScrollbar = sb;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
+            layout.cellSize = new Vector2(256, 290);
+            layout.spacing = new Vector2(24, 20);
+            layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            layout.constraintCount = 5;
+            layout.childAlignment = TextAnchor.UpperCenter;
         }
 
         void ShowShopTab(ShopKind kind)
@@ -88,21 +94,20 @@ namespace PhotoIdle
 
             foreach (Transform child in _shopGrid) Destroy(child.gameObject);
             _shopCards.Clear();
-            foreach (var item in ShopCatalog.OfKind(kind)) _shopCards.Add(CreateShopCard(item));
+            foreach (var item in ShopCatalog.OfKind(kind)) _shopCards.Add(CreateShopCard(item, _shopGrid));
             _shopGrid.anchoredPosition = new Vector2(0, -10);   // 탭을 바꾸면 맨 위부터
             if (_shopScroll != null) _shopScroll.velocity = Vector2.zero;
 
             _shopInfo.text = kind == ShopKind.Furniture ? "가구를 길게 누르면 옮기거나 돌릴 수 있어요. 창문은 벽을 따라 옮겨져요!"
                            : kind == ShopKind.Room ? "방이 넓어지면 가구를 더 넉넉하게 놓을 수 있어요. 산 방은 언제든 다시 '적용'할 수 있어요."
-                           : kind == ShopKind.Food ? "사면 라코코가 바로 먹어요. 비쌀수록 많이 채워지고, 목마름은 마실 것만 채워요. (가득 차면 못 사요)"
                            : "산 색은 언제든 다시 '적용'해서 바꿀 수 있어요.";
             RefreshShop();
         }
 
-        ShopCard CreateShopCard(ShopItem item)
+        ShopCard CreateShopCard(ShopItem item, RectTransform parent)
         {
             var card = new ShopCard { item = item };
-            var rt = NewRect("Shop_" + item.id, _shopGrid);
+            var rt = NewRect("Shop_" + item.id, parent);
             UISkin.Sliced(rt.gameObject, "card", new Color32(0xF6, 0xF1, 0xDF, 0xFF));
 
             // 그림: 정수 배율로 키워서 도트가 고르게
@@ -110,6 +115,8 @@ namespace PhotoIdle
             thumbArea.anchorMin = new Vector2(0, 0.45f); thumbArea.anchorMax = new Vector2(1, 1);
             thumbArea.offsetMin = new Vector2(14, 0); thumbArea.offsetMax = new Vector2(-14, -12);
             var sprite = CropToContent(ShopPreview(item, out float baseScale));
+            float maxH = 148f;
+            bool topAlign = false;
             if (item.kind == ShopKind.Food)
             {
                 // 음식: 채워 주는 양. 그림이 없으면 가운데 크게, 있으면 그림 아래에 작게
@@ -117,17 +124,24 @@ namespace PhotoIdle
                           + (item.hunger > 0 && item.thirst > 0 ? "\n" : "")
                           + (item.thirst > 0 ? $"<color=#4C8CC2>목마름 +{item.thirst}</color>" : "");
                 var fxText = AddText(thumbArea, "Effect", fx, sprite != null ? 24 : 32, sprite != null ? TextAnchor.LowerCenter : TextAnchor.MiddleCenter, TextDark);
-                if (sprite != null) fxText.rectTransform.offsetMin = new Vector2(0, -4);
+                if (sprite != null)
+                {
+                    fxText.rectTransform.offsetMin = new Vector2(0, -4);
+                    // 그림은 위쪽에, 채우는 양(한두 줄)은 그 아래에 겹치지 않게
+                    maxH = item.hunger > 0 && item.thirst > 0 ? 80f : 104f;
+                    topAlign = true;
+                }
             }
             if (sprite != null)
             {
                 var img = NewRect("Image", thumbArea);
-                img.anchorMin = img.anchorMax = new Vector2(0.5f, 0.5f);
+                img.anchorMin = img.anchorMax = new Vector2(0.5f, topAlign ? 1f : 0.5f);
+                if (topAlign) { img.pivot = new Vector2(0.5f, 1f); img.anchoredPosition = new Vector2(0, -2); }
                 var im = img.gameObject.AddComponent<Image>();
                 im.sprite = sprite;
                 im.raycastTarget = false;
                 Vector2 size = sprite.rect.size * baseScale;
-                float scale = Mathf.Clamp(Mathf.Floor(Mathf.Min(228f / size.x, 148f / size.y)), 1, 6);
+                float scale = Mathf.Clamp(Mathf.Floor(Mathf.Min(228f / size.x, maxH / size.y)), 1, 6);
                 img.sizeDelta = size * scale;
             }
 
@@ -200,10 +214,12 @@ namespace PhotoIdle
             return c;
         }
 
-        void RefreshShop()
+        void RefreshShop() => RefreshCards(_shopCards);
+
+        void RefreshCards(List<ShopCard> cards)
         {
             if (GM == null) return;
-            foreach (var c in _shopCards)
+            foreach (var c in cards)
             {
                 bool owned = GM.Owns(c.item), applied = GM.IsApplied(c.item);
                 bool isStyle = c.item.kind != ShopKind.Furniture && !c.item.Consumable;
@@ -222,8 +238,9 @@ namespace PhotoIdle
         {
             if (!GM.Buy(item)) { AudioManager.Play(Sfx.Error); return; }
             AudioManager.Play(Sfx.Coins);
-            if (item.Consumable) CharacterWander.Hero?.Fed(item);   // 냠냠 / 꿀꺽
+            if (item.Consumable) CharacterWander.Hero?.Fed(item);   // 배달 시켰다~ (봉투가 방에 놓임)
             RefreshShop();
+            RefreshDelivery();
         }
 
         void ApplyItem(ShopItem item)

@@ -63,6 +63,11 @@ namespace PhotoIdle
         }
 
         /// <summary>가구를 다시 놓기 전에 막힌 칸을 모두 풉니다.</summary>
+        public void Unblock(Vector2Int c)
+        {
+            if (InBounds(c)) _blocked[c.x, c.y] = false;
+        }
+
         public void ClearBlocks() => _blocked = new bool[width, height];
 
         /// <summary>아래쪽(앞쪽)에 있을수록 나중에 그려지도록 하는 정렬값.</summary>

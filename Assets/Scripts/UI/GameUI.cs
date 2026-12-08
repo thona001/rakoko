@@ -48,8 +48,6 @@ namespace PhotoIdle
         Text _coinText, _cpsText, _pityText;
         Text _clockText, _dateText;
 
-        static readonly string[] DayNames = { "일", "월", "화", "수", "목", "금", "토" };
-
         GameObject _gachaPanel, _albumPanel, _offlinePopup, _shopPanel;
         Button _draw1Btn, _draw10Btn;
         Text _draw1Label, _draw10Label, _gachaInfo, _gachaPity;
@@ -104,6 +102,7 @@ namespace PhotoIdle
             BuildGachaPanel();
             BuildAlbumPanel();
             BuildShopPanel();
+            BuildDeliveryPanel();
             BuildOfflinePopup();
             BuildSettingsPanel(); // 마지막에 만들어 다른 창보다 위에 뜹니다
         }
@@ -164,7 +163,7 @@ namespace PhotoIdle
             _pityText = AddText(pityPanel, "Pity", "", 30, TextAnchor.MiddleCenter, TextDark);
             Inset(_pityText.rectTransform, 92, 0, 20, 8);
 
-            // 상단 가운데: 시계 (기기의 현재 시각). 시계 아이콘은 모서리에 붙인 스티커처럼
+            // 상단 가운데: 게임 시계 (GameClock). 시계 아이콘은 모서리에 붙인 스티커처럼
             var clockPanel = NewRect("ClockPanel", _hudLayer);
             Place(clockPanel, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -28), new Vector2(340, 136));
             AddPanel(clockPanel);
@@ -174,13 +173,15 @@ namespace PhotoIdle
             Inset(_dateText.rectTransform, 10, 0, 10, 26);
             UISkin.Icon(clockPanel, "clock", new Vector2(0, 1), new Vector2(10, -14));
 
-            // 하단 버튼 (왼쪽부터 상점 · 룰렛 · 코코와의 추억)
+            // 하단 버튼 (왼쪽부터 상점 · 배달시키기 · 룰렛 · 코코와의 추억). 왼쪽 아래 게이지 오른쪽 빈 곳의 가운데에 나란히
             var shopBtn = AddButton(_hudLayer, "상점", 36, () => OpenPanel(_shopPanel), out _, icon: "shop", sfx: Sfx.Open);
-            Place((RectTransform)shopBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-390, 32), new Vector2(360, 116));
+            Place((RectTransform)shopBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-425, 32), new Vector2(350, 116));
+            var deliveryBtn = AddButton(_hudLayer, "배달시키기", 36, () => OpenPanel(_deliveryPanel), out _, icon: "delivery", sfx: Sfx.Open);
+            Place((RectTransform)deliveryBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-59, 32), new Vector2(350, 116));
             var gachaBtn = AddButton(_hudLayer, "룰렛", 36, () => OpenPanel(_gachaPanel), out _, icon: "camera", sfx: Sfx.Open);
-            Place((RectTransform)gachaBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 32), new Vector2(360, 116));
+            Place((RectTransform)gachaBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(307, 32), new Vector2(350, 116));
             var albumBtn = AddButton(_hudLayer, "코코와의 추억", 36, () => OpenPanel(_albumPanel), out _, icon: "book", sfx: Sfx.Book);
-            Place((RectTransform)albumBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(390, 32), new Vector2(360, 116));
+            Place((RectTransform)albumBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(673, 32), new Vector2(350, 116));
 
             // 왼쪽 아래: 배고픔·목마름 게이지 (GameUI.Needs.cs), 그 위에 안내 문구
             BuildNeedsGauges();
@@ -427,16 +428,21 @@ namespace PhotoIdle
                 RefreshHud();
                 RefreshClock();
                 if (_shopPanel != null && _shopPanel.activeSelf) RefreshShop();
+                RefreshDelivery();
             }
         }
 
+        /// <summary>게임 시계 (현실 1분 = 게임 1시간). 아래 줄은 몇 년 며칠째인지와 방송 상태.</summary>
         void RefreshClock()
         {
-            var now = System.DateTime.Now;
-            int h12 = now.Hour % 12 == 0 ? 12 : now.Hour % 12;
-            string colon = now.Second % 2 == 0 ? ":" : "<color=#00000000>:</color>"; // 1초마다 깜빡이는 쌍점
-            _clockText.text = $"{(now.Hour < 12 ? "오전" : "오후")} {h12}{colon}{now.Minute:00}";
-            _dateText.text = $"{now.Month}월 {now.Day}일 {DayNames[(int)now.DayOfWeek]}요일";
+            double now = GameClock.Now;
+            string colon = Time.unscaledTime % 1f < 0.5f ? ":" : "<color=#00000000>:</color>"; // 깜빡이는 쌍점
+            _clockText.text = GameClock.TimeText(now, colon);
+            var phase = StreamSchedule.PhaseAt(now, out var plan);
+            string state = phase == StreamPhase.Live ? " <color=#E54B5B>방송 중</color>"
+                         : phase == StreamPhase.Prep ? " <color=#C9783A>방송 준비</color>"
+                         : phase == StreamPhase.After ? (plan.after == AfterWork.Work ? " <color=#4C8CC2>작업 중</color>" : " <color=#4C8CC2>영상 컨펌</color>") : "";
+            _dateText.text = GameClock.DateText(now) + state;
         }
 
         void RefreshHud()
@@ -733,9 +739,11 @@ namespace PhotoIdle
             _gachaPanel.SetActive(false);
             _albumPanel.SetActive(false);
             _shopPanel.SetActive(false);
+            _deliveryPanel.SetActive(false);
             panel.SetActive(true);
             if (panel == _albumPanel) RefreshAlbum();
             if (panel == _shopPanel) ShowShopTab(_shopTab);
+            if (panel == _deliveryPanel) ShowDeliveryTab(_deliveryDrinks);
         }
 
         GameObject CreateModal(string name, Vector2 size, string title, out RectTransform window, bool showClose = true)

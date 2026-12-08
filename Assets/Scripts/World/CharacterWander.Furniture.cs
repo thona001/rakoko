@@ -34,9 +34,9 @@ namespace PhotoIdle
 
         static readonly string[] ComputerLines =
         {
-            "방송 준비 중!", "타닥타닥…", "댓글 확인해야지~", "편집 중…", "오늘 썸네일 뭐로 하지?",
-            "방송 시작합니다~!", "채팅 읽는 중…", "슈퍼챗 읽어줄게!", "다시보기 올려야지", "오늘 컨텐츠는 이거야!",
-            "방송 제목 뭐로 하지~", "커뮤니티 공지 올려야지", "모델 움직임 체크!",
+            "타닥타닥…", "유튜브 댓글 확인해야지~", "편집 중…", "다음 썸네일 뭐로 하지?",
+            "팬카페 구경 중~", "키몽이들 팬아트 보는 중!", "치즈 내역 정리해야지", "다시보기 올려야지", "다음 컨텐츠는 이거야!",
+            "그림 연습 조금만…", "팬카페 공지 올려야지", "모델 움직임 체크!", "새 컴퓨터 빠르다~",
         };
         static readonly string[] ReadLines = { "어떤 책을 읽을까~", "음… 재밌다!", "한 장만 더…" };
 
@@ -288,17 +288,26 @@ namespace PhotoIdle
                 foreach (var o in Furniture.All) if (o.item == "desk" && desk == null) desk = o;
                 if (_screen == null && desk != null) _screen = desk.screen;
                 ResetHands(desk != null ? desk.sr : null);
+                _screen?.SetModes(); // 평소엔 모든 화면
                 _screen?.SetOn(true);
                 _typing = true;
                 _keyVariant = 0;
                 _nextKey = Time.time + 0.4f;
             }
 
-            float until = Time.time + (computer ? Random.Range(12f, 16f) : Random.Range(5f, 7f));
-            GameUI.I?.ShowBubble(transform, computer ? "컴퓨터 하자~" : "의자 편하다~", 1.6f);
+            // 방송 일정 중이면 일정대로 (준비 / 방송 / 방종 뒤 작업), 아니면 잠깐 컴퓨터
+            bool session = computer && StreamSchedule.Now() != StreamPhase.Free;
+            float until = session ? 0f : Time.time + (computer ? Random.Range(12f, 16f) : Random.Range(5f, 7f));
+            if (!session) GameUI.I?.ShowBubble(transform, computer ? "컴퓨터 하자~" : "의자 편하다~", 1.6f);
             float nextLine = Time.time + 2.5f;
             while (Time.time < until)
             {
+                if (DeliveryBag.Pending != null) break; // 배달 왔다
+                if (StreamSchedule.Now() != StreamPhase.Free && Desk != null)
+                {
+                    if (computer) session = true; // 방송 준비할 시간: 그대로 앉아서 시작
+                    break;
+                }
                 if (computer) TypeTick();
                 if (computer && Time.time >= nextLine)
                 {
@@ -307,11 +316,12 @@ namespace PhotoIdle
                 }
                 yield return null;
             }
+            if (session) yield return StreamSeated();
             // 컴퓨터를 끄고 의자에서 일어나 내려옴
             if (_screen != null) { _screen.SetOn(false); _screen = null; }
             _typing = false;
             _keyVariant = 0;
-            GameUI.I?.ShowBubble(transform, computer ? "오늘은 여기까지!" : "영차", 1.2f);
+            if (!session) GameUI.I?.ShowBubble(transform, computer ? "오늘은 여기까지!" : "영차", 1.2f);
             if (_seat != null) yield return StandUp();
             EndActivity();
             _dir = HeroSpriteSet.FrontDir;
@@ -532,6 +542,9 @@ namespace PhotoIdle
             if (_bouncing != null) { _bouncing.localScale = _bounceBase; _bouncing = null; }
             _watering = false;
             _using = null;
+            _inSession = false;
+            if (_food != null) { Destroy(_food.gameObject); _food = null; }
+            if (_eating != null) { GameManager.I?.EatDelivery(_eating); _eating = null; } // 먹던 건 다 먹은 걸로
         }
 
         /// <summary>앉았을 때 그림 아래에서 잘라낼 줄 수 (치마 아래 다리 — 책상 밑으로 뻗어 안 보임). 주인공 그림 픽셀 단위.</summary>
