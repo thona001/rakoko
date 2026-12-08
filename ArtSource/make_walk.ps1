@@ -224,7 +224,7 @@ foreach ($mode in 'walk', 'idle', 'blink', 'walkblink') {
   $se = $(if ($closed) { $eyesSE } else { $null })
 #                                       다리 A           다리 B           팔 A             팔 B            앞쪽                        목   양옆 머리카락 상자 (x0,x1,y0,y1 ...)        등 뒤 머리카락 상자
 [HeroWalkMaker3]::Make($dir, 'south-west', @(25,34,88,95), @(35,44,89,97), @(40,49,62,79), @(19,27,68,76), -1, $lift, $swing, $bob, $sway, 57, @(56,72,38,76, 4,19,50,68),                $null,          $idle, $sw)
-[HeroWalkMaker3]::Make($dir, 'south-east', @(37,44,89,96), @(45,49,89,92), @(33,41,61,81), $null,          1, $lift, $swing, $bob, $sway, 57, @(12,31,54,76, 59,66,44,62),               $null,          $idle, $se)
+[HeroWalkMaker3]::Make($dir, 'south-east', @(37,44,89,96), @(45,49,89,92), @(33,41,61,81), $null,          1, $lift, $swing, $bob, $sway, 57, @(12,31,54,76, 59,71,44,72),               $null,          $idle, $se)
   if ($closed) { continue }   # 뒷모습은 눈이 안 보임
 [HeroWalkMaker3]::Make($dir, 'north-east', @(37,43,83,90), @(44,52,87,94), @(47,58,58,78), @(33,37,62,70),  1, $lift, $swing, $bob, $sway, 58, @(6,21,40,75, 22,31,56,70, 60,72,46,64),  $null,          $idle, $null)
 [HeroWalkMaker3]::Make($dir, 'north-west', @(30,38,82,90), @(39,48,82,89), @(23,31,60,72), @(47,55,60,69), -1, $lift, $swing, $bob, $sway, 57, @(10,23,40,72, 56,66,48,64),               @(29,42,56,80), $idle, $null)
