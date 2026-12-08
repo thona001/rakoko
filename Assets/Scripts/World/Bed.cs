@@ -39,6 +39,11 @@ namespace PhotoIdle
         static readonly Vector2 AlongDir = new Vector2(-0.894f, 0.447f);  // 머리 → 발
         static readonly Vector2 AcrossDir = new Vector2(0.912f, 0.41f);   // 침대 폭 방향
         const float BodyStart = 5f;    // 턱에서 어깨까지 (픽셀)
+        // 앞모습 침대: 몸을 침대 폭 방향으로 (+ = 침대 앞쪽) 옮김 (픽셀). 누운 머리 그림은 턱이 바닥 높이에 놓여서
+        // 볼록하게 솟은 몸이 그대로면 머리보다 침대 안쪽(화면 위)에 있어 보임 → 앞쪽으로 내려 얼굴 아래에서 이어지게.
+        // 목 덩어리는 많이 옮기면 얼굴을 덮으니 조금만
+        const float BodyShift = 4f;
+        const float NeckShift = 1f;
         const float BodyLength = 23f;  // 어깨에서 발끝까지 (픽셀). 머리가 발 쪽으로 내려온 만큼 짧게 (발끝이 침대 발판을 넘지 않게)
 
         // 몸 부분별 볼록한 덩어리: 가운데 (길이 비율), 길이 반지름 (비율), 폭 반지름 (픽셀), 높이 (픽셀)
@@ -76,17 +81,19 @@ namespace PhotoIdle
 
         static float Height(Vector2 p, Vector2 start, Vector2 along)
         {
-            // 뒷모습 침대(along 이 반대)는 머리가 카메라 쪽이라 목이 안 보이고, 목 덩어리가 뒤통수를 가리니 뺍니다
-            bool neck = along.x < 0f;
+            // 뒷모습 침대(along 이 반대)는 머리가 카메라 쪽이라 목이 안 보이고, 목 덩어리가 뒤통수를 가리니 뺍니다.
+            // 몸을 침대 앞쪽으로 옮기는 것도 앞모습 침대만
+            bool front = along.x < 0f;
             // p - start = t * BodyLength * along + s * AcrossDir 를 풉니다
             Vector2 a = along * BodyLength, b = AcrossDir, v = p - start;
             float det = a.x * b.y - a.y * b.x;
             float t = (v.x * b.y - v.y * b.x) / det;
-            float s = (a.x * v.y - a.y * v.x) / det;
+            float s0 = (a.x * v.y - a.y * v.x) / det;
             float best = 0f;
-            for (int i = neck ? 0 : 1; i < Blobs.Length; i++)
+            for (int i = front ? 0 : 1; i < Blobs.Length; i++)
             {
                 var bl = Blobs[i];
+                float s = s0 - (!front ? 0f : i == 0 ? NeckShift : BodyShift);
                 float u = (t - bl.x) / bl.y, q = s / bl.z;
                 float k = 1f - u * u - q * q;
                 if (k > 0f) best = Mathf.Max(best, bl.w * Mathf.Sqrt(k));
