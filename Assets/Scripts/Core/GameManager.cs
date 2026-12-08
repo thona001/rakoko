@@ -212,11 +212,11 @@ namespace PhotoIdle
         }
 
         /// <summary>가구를 옮기거나 돌린 뒤 저장하고 방을 다시 만듭니다.</summary>
-        public void SetPlacement(string id, int c, int r, bool flip)
+        public void SetPlacement(string id, int c, int r, bool flip, bool back = false)
         {
             var p = GetPlacement(id);
             if (p == null) Data.placements.Add(p = new FurniturePlacement { id = id });
-            p.c = c; p.r = r; p.flip = flip;
+            p.c = c; p.r = r; p.flip = flip; p.back = back;
             Save();
             RoomChanged?.Invoke();
         }

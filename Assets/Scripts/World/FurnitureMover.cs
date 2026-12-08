@@ -33,7 +33,8 @@ namespace PhotoIdle
         Furniture _f;
         Vector2Int _grab;        // 누른 칸 - 가구 뒤쪽 칸
         int _c, _r;
-        bool _flip, _valid;
+        int _rot;               // 방향 0..3 (WorldBuilder.Placement.rot)
+        bool _valid;
         WorldBuilder.Placement _from;
         readonly List<(SpriteRenderer sr, int order)> _renderers = new List<(SpriteRenderer, int)>();
 
@@ -44,7 +45,8 @@ namespace PhotoIdle
 
         // 의자: 책상 앞 자리
         readonly List<Vector2Int> _seatCells = new List<Vector2Int>();
-        bool _hasDesk, _seatFlip;
+        bool _hasDesk;
+        int _seatRot;
 
         // 바닥 격자
         Transform _grid;
@@ -97,7 +99,7 @@ namespace PhotoIdle
                     if ((kb != null && kb.rKey.wasPressedThisFrame) || (mouse != null && mouse.rightButton.wasPressedThisFrame))
                     {
                         if (_wall) SetWallSlot(WorldBuilder.ClampSlot(!_slot.left, _slot.index));
-                        else _flip = !_flip;
+                        else _rot = (_rot + 1) & 3;
                         AudioManager.Play(Sfx.Tick);
                     }
                     if (!p.press.isPressed) { Drop(); break; }
@@ -161,7 +163,7 @@ namespace PhotoIdle
             var hero = FindFirstObjectByType<CharacterWander>();
             if (hero != null && hero.IsUsing(_item)) { hero.PrepareForRebuild(); hero.ResumeAfterRebuild(); }
 
-            _c = _from.c0; _r = _from.r0; _flip = _from.flip;
+            _c = _from.c0; _r = _from.r0; _rot = _from.rot;
             _grab = WorldBuilder.Room.WorldToCell(ToWorld(screen)) - new Vector2Int(_c, _r);
 
             _renderers.Clear();
@@ -170,7 +172,7 @@ namespace PhotoIdle
             foreach (var (sr, order) in _renderers) sr.sortingOrder = order + lift;
 
             // 의자를 들면 책상 앞 자리를 알려 줌
-            _hasDesk = _item == "chair" && WorldBuilder.TryGetDeskSeatCells(_seatCells, out _seatFlip);
+            _hasDesk = _item == "chair" && WorldBuilder.TryGetDeskSeatCells(_seatCells, out _seatRot);
             if (!_hasDesk) _seatCells.Clear();
 
             ShowGrid();
@@ -183,16 +185,24 @@ namespace PhotoIdle
             var cell = WorldBuilder.Room.WorldToCell(ToWorld(screen)) - _grab;
             _c = cell.x; _r = cell.y;
             // 의자를 책상 앞 자리에 대면 책상을 보도록 저절로 돌림
-            if (_hasDesk && _seatCells.Contains(new Vector2Int(_c, _r))) _flip = _seatFlip;
-            _valid = WorldBuilder.CanPlace(_item, _c, _r, _flip);
+            if (_hasDesk && _seatCells.Contains(new Vector2Int(_c, _r))) _rot = _seatRot;
+            _valid = WorldBuilder.CanPlace(_item, _c, _r, _rot);
 
-            var pos = WorldBuilder.PreviewPosition(_item, _c, _r, _flip, out _);
+            var pos = WorldBuilder.PreviewPosition(_item, _c, _r, _rot, out _);
             _f.transform.position = pos + new Vector2(0f, 3f / Art.PPU); // 살짝 들어 올림
-            _f.transform.localScale = new Vector3(_flip ? -1f : 1f, 1f, 1f);
+            ShowRot(_rot);
             var tint = _valid ? Lifted : Invalid;
             foreach (var (sr, _) in _renderers) if (sr != null) sr.color = tint;
 
             UpdateGrid();
+        }
+
+        /// <summary>끄는 가구를 그 방향으로 보여 줌: 뒤집힘은 좌우 반전, 뒷모습은 그림을 바꿈.</summary>
+        void ShowRot(int rot)
+        {
+            _f.transform.localScale = new Vector3(WorldBuilder.RotFlip(rot) ? -1f : 1f, 1f, 1f);
+            var s = WorldBuilder.PropSprite(_item, rot);
+            if (s != null && _f.sr != null) _f.sr.sprite = s;
         }
 
         void UpdateWallDrag(Vector2 screen)
@@ -233,21 +243,21 @@ namespace PhotoIdle
             }
 
             EndDragVisuals();
-            bool changed = _c != _from.c0 || _r != _from.r0 || _flip != _from.flip;
+            bool changed = _c != _from.c0 || _r != _from.r0 || _rot != _from.rot;
             foreach (var (sr, order) in _renderers)
                 if (sr != null) { sr.sortingOrder = order; sr.color = Color.white; }
 
             if (_valid && changed)
             {
                 AudioManager.Play(Sfx.Toggle);
-                GameManager.I?.SetPlacement(_item, _c, _r, _flip); // 방을 다시 만듭니다
+                GameManager.I?.SetPlacement(_item, _c, _r, WorldBuilder.RotFlip(_rot), WorldBuilder.RotBack(_rot)); // 방을 다시 만듭니다
             }
             else
             {
                 if (!_valid) AudioManager.Play(Sfx.Error);
                 // 원래 자리로
-                _f.transform.position = WorldBuilder.PreviewPosition(_item, _from.c0, _from.r0, _from.flip, out _);
-                _f.transform.localScale = new Vector3(_from.flip ? -1f : 1f, 1f, 1f);
+                _f.transform.position = WorldBuilder.PreviewPosition(_item, _from.c0, _from.r0, _from.rot, out _);
+                ShowRot(_from.rot);
             }
             _renderers.Clear();
             _f = null;
@@ -279,13 +289,13 @@ namespace PhotoIdle
                 return;
             }
             if (!WorldBuilder.TryGetPlacement(item, out var pl)) return;
-            bool flip = !pl.flip;
-            if (WorldBuilder.FindFreeSpot(item, pl.c0, pl.r0, flip, out int c, out int r, out bool f) && f == flip)
+            int rot = (pl.rot + 1) & 3; // 90도씩: 앞면 SW → SE → NE → NW
+            if (WorldBuilder.FindFreeSpot(item, pl.c0, pl.r0, rot, out int c, out int r, out int f) && f == rot)
             {
                 var hero = FindFirstObjectByType<CharacterWander>();
                 if (hero != null && hero.IsUsing(item)) { hero.PrepareForRebuild(); hero.ResumeAfterRebuild(); }
                 AudioManager.Play(Sfx.Toggle);
-                GameManager.I?.SetPlacement(item, c, r, flip);
+                GameManager.I?.SetPlacement(item, c, r, WorldBuilder.RotFlip(rot), WorldBuilder.RotBack(rot));
             }
             else AudioManager.Play(Sfx.Error); // 돌려 놓을 자리가 없음
         }
@@ -329,7 +339,7 @@ namespace PhotoIdle
             if (_grid == null) return;
             var room = WorldBuilder.Room;
             int used = 0;
-            if (WorldBuilder.TryMakePlacement(_item, _c, _r, _flip, out var pl))
+            if (WorldBuilder.TryMakePlacement(_item, _c, _r, _rot, out var pl))
             {
                 var color = _valid ? FillOk : FillBad;
                 for (int c = pl.c0; c < pl.c0 + pl.cols; c++)

@@ -69,26 +69,40 @@ namespace PhotoIdle
         // 원본(80x100, south-west)에서 위 59줄 (턱 바로 아래까지), 턱 = (39, 위에서 55줄)
         const int SleepCropRows = 59;
         const float SleepChinX = 39f, SleepChinRowFromTop = 55f;
-        Sprite[] _sleep;
+        // 뒷모습 침대 (머리가 카메라 쪽): 뒤통수 (north-east) 위 55줄, 목 = (41, 위에서 53줄)
+        const int SleepBackCropRows = 55;
+        const float SleepBackChinX = 41f, SleepBackChinRowFromTop = 53f;
+        Sprite[] _sleep, _sleepBack;
 
         void MakeSleepFrames()
         {
-            if (!_breathClosed.TryGetValue(FrontDir, out var src) && !_breath.TryGetValue(FrontDir, out src)) return;
-            _sleep = new Sprite[src.Length];
+            if (_breathClosed.TryGetValue(FrontDir, out var src) || _breath.TryGetValue(FrontDir, out src))
+                _sleep = CropHeads(src, SleepCropRows, SleepChinX, SleepChinRowFromTop, "sleep_");
+            if (_breath.TryGetValue("north-east", out var back))
+                _sleepBack = CropHeads(back, SleepBackCropRows, SleepBackChinX, SleepBackChinRowFromTop, "sleep_back_");
+        }
+
+        static Sprite[] CropHeads(Sprite[] src, int cropRows, float chinX, float chinRowFromTop, string name)
+        {
+            var heads = new Sprite[src.Length];
             for (int i = 0; i < src.Length; i++)
             {
                 var tex = src[i].texture;
-                int rows = Mathf.Min(SleepCropRows, tex.height);
+                int rows = Mathf.Min(cropRows, tex.height);
                 var rect = new Rect(0, tex.height - rows, tex.width, rows);
-                var pivot = new Vector2(SleepChinX / tex.width, (rows - SleepChinRowFromTop - 0.5f) / rows);
-                _sleep[i] = Sprite.Create(tex, rect, pivot, HeroPPU, 0, SpriteMeshType.FullRect);
-                _sleep[i].name = "sleep_" + i;
+                var pivot = new Vector2(chinX / tex.width, (rows - chinRowFromTop - 0.5f) / rows);
+                heads[i] = Sprite.Create(tex, rect, pivot, HeroPPU, 0, SpriteMeshType.FullRect);
+                heads[i].name = name + i;
             }
+            return heads;
         }
 
-        /// <summary>침대에 누운 머리 (피벗 = 턱). 없으면 null.</summary>
-        public Sprite Sleeping(float time, float fps = 2f) =>
-            _sleep == null || _sleep.Length == 0 ? null : _sleep[(int)(time * fps) % _sleep.Length];
+        /// <summary>침대에 누운 머리 (피벗 = 턱). back: 뒷모습 침대용 뒤통수. 없으면 null.</summary>
+        public Sprite Sleeping(float time, bool back = false, float fps = 2f)
+        {
+            var frames = back && _sleepBack != null ? _sleepBack : _sleep;
+            return frames == null || frames.Length == 0 ? null : frames[(int)(time * fps) % frames.Length];
+        }
 
         /// <summary>{folder}/{prefix}_0, _1, ... 를 없는 번호가 나올 때까지 읽습니다.</summary>
         static Sprite[] LoadFrames(string folder, string prefix, Vector2 pivot)
@@ -102,7 +116,7 @@ namespace PhotoIdle
             return frames.ToArray();
         }
 
-        /// <summary>의자에 앉은 그림 (뒷모습 북동·북서만). 없으면 null.</summary>
+        /// <summary>의자에 앉은 그림 (다리를 앞으로 뻗음, 4방향). 없으면 null.</summary>
         public Sprite Sitting(string dir) => _sit.TryGetValue(dir, out var s) ? s : null;
 
         public Sprite Idle(string dir) =>

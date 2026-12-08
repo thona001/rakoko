@@ -117,8 +117,8 @@ namespace PhotoIdle
             if (_sleeping && bed != null)
             {
                 // 침대 그림과 이불 덮개 사이에 머리를 그립니다 (몸은 볼록한 이불 아래). 자는 동안은 가만히
-                body.sortingOrder = bed.sortingOrder + 1;
-                var head = sprites?.Sleeping(0f);
+                body.sortingOrder = bed.HeadOrder;
+                var head = sprites?.Sleeping(0f, bed.back);
                 if (head != null) body.sprite = head;
                 return;
             }

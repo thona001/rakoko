@@ -34,7 +34,10 @@ namespace PhotoIdle
         readonly int[] _chatLen = new int[4];
         readonly Color32[] _chatColor = new Color32[4];
 
-        public bool On => _sr != null && _sr.enabled;
+        public bool On => _sr != null && _on;
+        bool _on;
+        /// <summary>뒷모습 책상: 화면이 반대쪽을 봐서 그림은 안 그리고 불빛만 켭니다.</summary>
+        public bool hidden;
         /// <summary>지금 화면이 타자를 치는 장면인지 (방송을 볼 때는 손을 쉼).</summary>
         public bool WantsTyping => On && _mode != Mode.Stream;
 
@@ -79,7 +82,8 @@ namespace PhotoIdle
         public void SetOn(bool on)
         {
             if (_sr == null) return;
-            _sr.enabled = on;
+            _on = on;
+            _sr.enabled = on && !hidden;
             if (_glow != null) _glow.enabled = on;
             if (on) { PickMode(); Draw(); }
         }

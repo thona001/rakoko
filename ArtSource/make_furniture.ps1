@@ -3,6 +3,8 @@
 #   좌표: u = 칸 c 방향(화면 오른쪽 아래), v = 칸 r 방향(화면 왼쪽 아래), h = 높이. 한 칸 = 16.
 #   가구가 차지하는 바닥이 정확히 u 0..U, v 0..V 라서 벽(u = 0 또는 v = 0 쪽)을 뚫고 들어가지 않습니다.
 #   그림 크기 = (U+V+16) x ((U+V)/2 + Hmax + 16), 바닥 앞쪽 꼭짓점이 왼쪽 아래 기준 (8+U, 8) 픽셀 → WorldBuilder 의 피벗.
+#   {이름}_back.png 는 같은 가구를 바닥 가운데 기준 180도 돌린 그림 (뒷모습). 같은 그리기 명령을 좌표만 돌려서 다시 그리고,
+#   그리는 순서는 상자끼리 앞뒤를 따져 먼 것부터 정합니다. 뒷면에는 앞면 무늬(화면·서랍·책)를 그리지 않고 윗면 무늬만 돌려 그립니다.
 # 실행 (PowerShell): . ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 ArtSource\make_furniture.ps1)))
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;
@@ -47,8 +49,9 @@ public class IsoFurn {
   public readonly int U, V, Hmax, W, H;
   const int M = 8;
   readonly Color[,] px; readonly bool[,] on;
-  public IsoFurn(int U, int V, int Hmax) {
-    this.U = U; this.V = V; this.Hmax = Hmax;
+  readonly bool back;
+  public IsoFurn(int U, int V, int Hmax, bool back = false) {
+    this.U = U; this.V = V; this.Hmax = Hmax; this.back = back;
     W = U + V + 2 * M; H = (U + V) / 2 + Hmax + 2 * M;
     px = new Color[W, H]; on = new bool[W, H];
   }
@@ -78,6 +81,16 @@ public class IsoFurn {
 
   /// 상자: 윗면 top, 왼쪽 앞면(v = v1, 화면 왼쪽 아래를 봄) left, 오른쪽 앞면(u = u1) right
   public void Box(double u0, double u1, double v0, double v1, double h0, double h1, Color top, Color left, Color right, Detail d = null, bool outline = true) {
+    if (back) {
+      // 180도 돌림: 차지하는 범위를 뒤집고, 윗면 무늬만 돌려서 씀 (보이는 옆면은 원래 뒷면이라 민무늬)
+      double nu0 = U - u1, nu1 = U - u0, nv0 = V - v1, nv1 = V - v0, du = u1 - u0, dv = v1 - v0;
+      Detail nd = d == null ? null : (Detail)((face, a, b) => face == 0 ? d(0, du - a, dv - b) : null);
+      Record(nu0, nu1, nv0, nv1, h0, h1, false, () => DrawBox(nu0, nu1, nv0, nv1, h0, h1, top, left, right, nd, outline));
+      return;
+    }
+    DrawBox(u0, u1, v0, v1, h0, h1, top, left, right, d, outline);
+  }
+  void DrawBox(double u0, double u1, double v0, double v1, double h0, double h1, Color top, Color left, Color right, Detail d, bool outline) {
     BeginLayer();
     const double s = 0.25;
     for (double a = u0; a <= u1 + 1e-9; a += s) for (double h = h0; h <= h1 + 1e-9; h += s) {
@@ -100,6 +113,14 @@ public class IsoFurn {
 
   /// 둥근 덩어리 (잎, 갓): (u, v, h) 를 가운데로 화면에서 rx x ry 타원. 아래쪽은 어둡게, 왼쪽 위에 반짝임
   public void Blob(double u, double v, double h, double rx, double ry, int ramp, int shade, bool flatBottom = false) {
+    if (back) {
+      double nu = U - u, nv = V - v;
+      Record(nu - 1, nu + 1, nv - 1, nv + 1, h - ry * 0.6, h + ry, true, () => DrawBlob(nu, nv, h, rx, ry, ramp, shade, flatBottom));
+      return;
+    }
+    DrawBlob(u, v, h, rx, ry, ramp, shade, flatBottom);
+  }
+  void DrawBlob(double u, double v, double h, double rx, double ry, int ramp, int shade, bool flatBottom) {
     BeginLayer();
     double cx = X(u, v), cy = Y(u, v, h);
     for (int x = 0; x < W; x++) for (int y = 0; y < H; y++) {
@@ -115,9 +136,47 @@ public class IsoFurn {
   }
 
   /// 점 하나 (테두리 없음)
-  public void Dot(double u, double v, double h, Color c) { int x = (int)Math.Floor(X(u, v)), y = (int)Math.Floor(Y(u, v, h)); if (x >= 0 && y >= 0 && x < W && y < H) { px[x, y] = c; on[x, y] = true; } }
+  public void Dot(double u, double v, double h, Color c) {
+    if (back) { double nu = U - u, nv = V - v; dots.Add(() => DrawDot(nu, nv, h, c)); return; }
+    DrawDot(u, v, h, c);
+  }
+  void DrawDot(double u, double v, double h, Color c) { int x = (int)Math.Floor(X(u, v)), y = (int)Math.Floor(Y(u, v, h)); if (x >= 0 && y >= 0 && x < W && y < H) { px[x, y] = c; on[x, y] = true; } }
+
+  // ── 뒷모습: 그리기 명령을 모아 두었다가 먼 것부터 그림 ──
+  class Prim { public double u0, u1, v0, v1, h0, h1; public bool blob; public int index; public Action draw; }
+  readonly List<Prim> prims = new List<Prim>();
+  readonly List<Action> dots = new List<Action>();
+  void Record(double u0, double u1, double v0, double v1, double h0, double h1, bool blob, Action draw) {
+    prims.Add(new Prim { u0 = u0, u1 = u1, v0 = v0, v1 = v1, h0 = h0, h1 = h1, blob = blob, index = prims.Count, draw = draw });
+  }
+  // a 를 b 보다 먼저 그려야 함: 어느 한 축에서 a 가 완전히 b 의 뒤(카메라에서 멀리) 또는 아래.
+  // 겹쳐 있어서 가릴 수 없으면(이불과 매트리스, 둥근 덩어리끼리) 원래 그린 순서
+  static bool Before(Prim a, Prim b) {
+    if (a.blob && b.blob) return a.index < b.index;
+    const double e = 0.01;
+    bool ab = a.u1 <= b.u0 + e || a.v1 <= b.v0 + e || a.h1 <= b.h0 + e;
+    bool ba = b.u1 <= a.u0 + e || b.v1 <= a.v0 + e || b.h1 <= a.h0 + e;
+    if (ab != ba) return ab;
+    return a.index < b.index;
+  }
+  void Flush() {
+    // 원래 순서를 뒤집은 것(돌리면 앞뒤가 바뀌니)을 기본으로, 먼저 그려야 할 것이 남아 있지 않은 것부터 하나씩
+    var left = new List<Prim>(prims); left.Reverse();
+    while (left.Count > 0) {
+      int pick = 0;
+      for (int i = 0; i < left.Count; i++) {
+        bool free = true;
+        for (int j = 0; j < left.Count && free; j++) if (j != i && Before(left[j], left[i])) free = false;
+        if (free) { pick = i; break; }
+      }
+      left[pick].draw(); left.RemoveAt(pick);
+    }
+    foreach (var d in dots) d();
+    prims.Clear(); dots.Clear();
+  }
 
   public void Save(string path) {
+    if (back) Flush();
     var bmp = new Bitmap(W, H, PixelFormat.Format32bppArgb);
     for (int x = 0; x < W; x++) for (int y = 0; y < H; y++) if (on[x, y]) bmp.SetPixel(x, y, px[x, y]);
     bmp.Save(path, ImageFormat.Png); bmp.Dispose();
@@ -127,9 +186,15 @@ public class IsoFurn {
   static Color Wd(int i) { return P(WOOD, i - 1); }   // 나무색 (한 단계 진하게 써서 꿀색 원목 느낌)
 
   // 침대: 바닥 2칸(u) x 3칸(v), 머리판이 v = 0 (오른쪽 뒷벽) 쪽. blanketOnly 면 잘 때 머리 위에 덮을 이불 + 발판만
-  public static int[] Bed(string path, bool blanketOnly) {
-    var f = new IsoFurn(32, 48, 26);
+  // headboardOnly: 뒷모습에서 잘 때 머리 앞에 덧그릴 머리판만 (머리판이 카메라 쪽에 옴)
+  public static int[] Bed(string path, bool blanketOnly, bool back = false, bool headboardOnly = false) {
+    var f = new IsoFurn(32, 48, 26, back);
     Detail panel = (face, a, b) => (face == 1 && a > 4 && a < 28 && b > 6 && b < 20) ? (Color?)(((int)a == 5 || (int)a == 27 || (int)b == 7 || (int)b == 19) ? Wd(3) : Wd(5)) : null;
+    if (headboardOnly) {
+      f.Box(0, 32, 0, 4, 0, 26, Wd(6), Wd(5), Wd(4), panel);
+      f.Save(path);
+      return null;
+    }
     if (!blanketOnly) {
       f.Box(0, 32, 0, 4, 0, 26, Wd(6), Wd(5), Wd(4), panel);                    // 머리판
       f.Box(0, 32, 4, 45, 0, 9, Wd(5), Wd(4), Wd(3));                            // 틀
@@ -146,13 +211,15 @@ public class IsoFurn {
     });
     f.Box(0, 32, 45, 48, 0, 16, Wd(6), Wd(5), Wd(4), (face, a, b) => (face == 1 && a > 4 && a < 28 && b > 4 && b < 12) ? (Color?)(((int)a == 5 || (int)a == 27 || (int)b == 5 || (int)b == 11) ? Wd(3) : Wd(5)) : null); // 발판
     f.Save(path);
-    // 잘 때 턱이 놓일 곳: 이불 윗단 가운데 (u 18, v 18, h 14.5) → 왼쪽 위 기준 픽셀
-    return new[] { (int)Math.Round(f.X(18, 18)), (int)Math.Round(f.Y(18, 18, 14.5)) };
+    // 잘 때 턱이 놓일 곳: 이불 윗단 가운데 (u 18, v 18, h 14.5) → 왼쪽 위 기준 픽셀.
+    // 뒷모습: 이불 윗단 (돌린 자리) 과, 머리를 올릴 베개 가운데 (u 16, v 37, h 16)
+    if (!back) return new[] { (int)Math.Round(f.X(18, 18)), (int)Math.Round(f.Y(18, 18, 14.5)) };
+    return new[] { (int)Math.Round(f.X(14, 30)), (int)Math.Round(f.Y(14, 30, 14.5)), (int)Math.Round(f.X(16, 37)), (int)Math.Round(f.Y(16, 37, 16)) };
   }
 
   // 컴퓨터 책상: 바닥 2칸(u) x 1칸(v), 뒤(v = 0)가 오른쪽 뒷벽. 앞(v+)에 의자가 옴
-  public static void Desk(string path) {
-    var f = new IsoFurn(32, 16, 36);
+  public static void Desk(string path, bool back = false) {
+    var f = new IsoFurn(32, 16, 36, back);
     f.Box(1, 4, 1, 4, 0, 17, 9, 5); f.Box(28, 31, 1, 4, 0, 17, 9, 4);           // 뒷다리
     f.Box(19, 31, 1, 15, 4, 17, Wd(5), Wd(4), Wd(3), (face, a, b) =>           // 서랍장
       face == 1 && ((int)b == 6 || (int)b == 11) ? (Color?)Wd(2) : (face == 1 && (int)a == 6 && ((int)b == 8 || (int)b == 13)) ? (Color?)P(YELLOW, 6) : null);
@@ -174,8 +241,8 @@ public class IsoFurn {
   }
 
   // 의자: 1칸, 앉는 사람은 v- 쪽(책상)을 봄 → 등받이가 v+ 쪽(방 쪽)
-  public static void Chair(string path) {
-    var f = new IsoFurn(16, 16, 26);
+  public static void Chair(string path, bool back = false) {
+    var f = new IsoFurn(16, 16, 26, back);
     f.Box(3, 5, 3, 5, 0, 9, 9, 5); f.Box(11, 13, 3, 5, 0, 9, 9, 4);             // 뒤쪽(책상 쪽) 다리
     f.Box(11, 13, 11, 13, 0, 9, 9, 4);
     f.Box(3, 13, 3, 13, 9, 11, Wd(6), Wd(5), Wd(4));                             // 앉는 판
@@ -187,8 +254,8 @@ public class IsoFurn {
   }
 
   // 책장: 바닥 0.7칸(u) x 2칸(v), 뒤(u = 0)가 왼쪽 뒷벽, 앞은 오른쪽 앞면
-  public static void Bookshelf(string path) {
-    var f = new IsoFurn(11, 32, 46);
+  public static void Bookshelf(string path, bool back = false) {
+    var f = new IsoFurn(11, 32, 46, back);
     Color[] books = { P(PINK, 4), P(YELLOW, 6), P(BLUE, 4), P(GREEN, 5), P(PURPLE, 4), P(TEAL, 4), P(BLUE, 2) };
     Color inside = P(WOOD, 2);                                                   // 책장 안쪽 (진한 복숭아색)
     f.Box(0, 11, 0, 32, 0, 36, Wd(6), Wd(4), Wd(5), (face, a, b) => {
@@ -210,8 +277,8 @@ public class IsoFurn {
   }
 
   // 협탁 + 버섯 스탠드: 1칸
-  public static void Nightstand(string path) {
-    var f = new IsoFurn(16, 16, 32);
+  public static void Nightstand(string path, bool back = false) {
+    var f = new IsoFurn(16, 16, 32, back);
     f.Box(1.5, 14.5, 1, 14, 0, 13, Wd(6), Wd(5), Wd(4), (face, a, b) =>
       face == 1 && ((int)b == 6) ? (Color?)Wd(3) : (face == 1 && (int)a == 6 && ((int)b == 9 || (int)b == 3)) ? (Color?)P(YELLOW, 6) : null);
     f.Box(6.5, 9.5, 6, 9, 13, 21, P(KHAKI, 7), P(KHAKI, 6), P(KHAKI, 5));        // 버섯 대
@@ -221,8 +288,8 @@ public class IsoFurn {
   }
 
   // 화분: 1칸. flowers 면 분홍 꽃
-  public static void Plant(string path, bool flowers) {
-    var f = new IsoFurn(16, 16, 30);
+  public static void Plant(string path, bool flowers, bool back = false) {
+    var f = new IsoFurn(16, 16, 30, back);
     f.Box(4, 12, 4, 12, 0, 8, P(ORANGE, 5), P(ORANGE, 4), P(ORANGE, 3), (face, a, b) =>
       face == 0 && a > 1 && a < 7 && b > 1 && b < 7 ? (Color?)P(ORANGE, 0) : (face != 0 && b > 6) ? (Color?)P(ORANGE, face == 1 ? 5 : 4) : null);
     if (flowers) {
@@ -249,4 +316,14 @@ $chin = [IsoFurn]::Bed("$art\bed.png", $false)
 [IsoFurn]::Nightstand("$art\nightstand.png")
 [IsoFurn]::Plant("$art\plant.png", $false)
 [IsoFurn]::Plant("$art\plant_flower.png", $true)
-"bed chin pixel (top-left): $($chin[0]), $($chin[1])"
+# 뒷모습 (180도 돌림)
+$chinBack = [IsoFurn]::Bed("$art\bed_back.png", $false, $true)
+[void][IsoFurn]::Bed("$art\bed_blanket_back.png", $true, $true)
+[void][IsoFurn]::Bed("$art\bed_headboard_back.png", $false, $true, $true)
+[IsoFurn]::Desk("$art\desk_back.png", $true)
+[IsoFurn]::Chair("$art\chair_back.png", $true)
+[IsoFurn]::Bookshelf("$art\bookshelf_back.png", $true)
+[IsoFurn]::Nightstand("$art\nightstand_back.png", $true)
+[IsoFurn]::Plant("$art\plant_back.png", $false, $true)
+[IsoFurn]::Plant("$art\plant_flower_back.png", $true, $true)
+"bed chin pixel (top-left): $($chin[0]), $($chin[1])  back: blanket edge $($chinBack[0]), $($chinBack[1]) pillow $($chinBack[2]), $($chinBack[3])"

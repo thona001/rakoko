@@ -41,6 +41,8 @@ namespace PhotoIdle
                 this.front = front; this.sideFirst = sideFirst;
             }
 
+            /// <summary>180도 돌린 뒷모습 그림 (ArtSource/make_furniture.ps1).</summary>
+            public string BackArt => art + "_back";
             public int Cols => Mathf.CeilToInt(u / 16f);
             public int Rows => Mathf.CeilToInt(v / 16f);
             /// <summary>그림에서 바닥 앞쪽 꼭짓점 픽셀 (왼쪽 아래 기준, 그림 여백 8px).</summary>
@@ -48,13 +50,16 @@ namespace PhotoIdle
         }
 
         /// <summary>
-        /// 놓인 자리. 뒤집으면(flip, 90도 돌림) 그림을 좌우로 뒤집어서 바닥 크기의 c·r 방향이 바뀝니다.
-        /// 그림의 피벗이 바닥 앞쪽 꼭짓점이라, 그 점을 기준으로 뒤집으면 바닥 마름모가 정확히 맞습니다.
+        /// 놓인 자리. 방향(rot)은 0..3: 회전 버튼을 누를 때마다 90도씩 (앞면 SW → SE → NE → NW, 그림의 앞면 기준).
+        /// 1비트 = 뒤집음(flip): 그림을 좌우로 뒤집어서 바닥 크기의 c·r 방향이 바뀝니다.
+        ///   그림의 피벗이 바닥 앞쪽 꼭짓점이라, 그 점을 기준으로 뒤집으면 바닥 마름모가 정확히 맞습니다.
+        /// 2비트 = 뒷모습(back): 180도 돌린 그림 ({그림}_back.png). 바닥 크기는 그대로.
         /// </summary>
         public struct Placement
         {
             public int c0, r0;
-            public bool flip;
+            public int rot;
+            public bool flip, back;
             public int cols, rows;  // 칸 수 (뒤집힘 반영)
             public float uc, vr;    // c·r 방향 바닥 크기 (칸, 뒤집힘 반영)
             public Side front;      // 실제 앞면
@@ -64,15 +69,25 @@ namespace PhotoIdle
             public bool Covers(Vector2Int cell) => cell.x >= c0 && cell.x < c0 + cols && cell.y >= r0 && cell.y < r0 + rows;
         }
 
-        static Placement MakePlacement(Prop p, int c0, int r0, bool flip) => new Placement
+        public static bool RotFlip(int rot) => (rot & 1) != 0;
+        public static bool RotBack(int rot) => (rot & 2) != 0;
+        public static int MakeRot(bool flip, bool back) => (flip ? 1 : 0) | (back ? 2 : 0);
+
+        static Placement MakePlacement(Prop p, int c0, int r0, int rot)
         {
-            c0 = c0, r0 = r0, flip = flip,
-            cols = flip ? p.Rows : p.Cols,
-            rows = flip ? p.Cols : p.Rows,
-            uc = (flip ? p.v : p.u) / 16f,
-            vr = (flip ? p.u : p.v) / 16f,
-            front = flip ? Mirror(p.front) : p.front,
-        };
+            rot &= 3;
+            bool flip = RotFlip(rot), back = RotBack(rot);
+            var front = flip ? Mirror(p.front) : p.front;
+            return new Placement
+            {
+                c0 = c0, r0 = r0, rot = rot, flip = flip, back = back,
+                cols = flip ? p.Rows : p.Cols,
+                rows = flip ? p.Cols : p.Rows,
+                uc = (flip ? p.v : p.u) / 16f,
+                vr = (flip ? p.u : p.v) / 16f,
+                front = back ? Opposite(front) : front,
+            };
+        }
 
         // 칸 방향: c+ = 화면 오른쪽 아래, r+ = 화면 왼쪽 아래.
         // 오른쪽 뒷벽은 r = -1 줄, 왼쪽 뒷벽은 c = -1 줄입니다.
@@ -101,29 +116,37 @@ namespace PhotoIdle
         public static bool IsMovable(string item) => TryGetProp(item, out _) && _placed.ContainsKey(item);
         public static bool TryGetPlacement(string item, out Placement pl) => _placed.TryGetValue(item, out pl);
 
-        /// <summary>그 가구를 (c0, r0, flip) 에 놓았을 때 차지하는 칸 (옮기는 동안 바닥 격자에 표시).</summary>
-        public static bool TryMakePlacement(string item, int c0, int r0, bool flip, out Placement pl)
+        /// <summary>그 가구를 (c0, r0, rot) 에 놓았을 때 차지하는 칸 (옮기는 동안 바닥 격자에 표시).</summary>
+        public static bool TryMakePlacement(string item, int c0, int r0, int rot, out Placement pl)
         {
             pl = default;
             if (!TryGetProp(item, out var prop)) return false;
-            pl = MakePlacement(prop, c0, r0, flip);
+            pl = MakePlacement(prop, c0, r0, rot);
             return true;
         }
 
+        /// <summary>그 방향의 가구 그림 (뒷모습 그림이 없으면 앞모습).</summary>
+        public static Sprite PropSprite(string item, int rot)
+        {
+            if (!TryGetProp(item, out var p)) return null;
+            return (RotBack(rot) ? Art.Load(p.BackArt, p.PivotPx) : null) ?? Art.Load(p.art, p.PivotPx);
+        }
+
         /// <summary>
-        /// 의자를 끄는 동안 강조할 책상 앞 빈 칸들과, 거기 놓을 때 의자가 책상을 보게 하는 방향 (뒤집힘).
+        /// 의자를 끄는 동안 강조할 책상 앞 빈 칸들과, 거기 놓을 때 의자가 책상을 보게 하는 방향.
         /// 책상이 없으면 false.
         /// </summary>
-        public static bool TryGetDeskSeatCells(List<Vector2Int> cells, out bool chairFlip)
+        public static bool TryGetDeskSeatCells(List<Vector2Int> cells, out int chairRot)
         {
             cells.Clear();
-            chairFlip = false;
+            chairRot = 0;
             if (!_placed.TryGetValue("desk", out var dpl) || !TryGetProp("chair", out var chair)) return false;
-            // 의자 그림 앞면은 NE. 뒤집으면 NW. 책상 앞면의 반대쪽을 보게 합니다
+            // 책상 앞면의 반대쪽을 보게 합니다
             var want = Opposite(dpl.front);
-            chairFlip = want != chair.front;
+            for (int rot = 0; rot < 4; rot++)
+                if (MakePlacement(chair, 0, 0, rot).front == want) chairRot = rot;
             foreach (var cell in FrontCells(dpl))
-                if (CanPlace("chair", cell.x, cell.y, chairFlip)) cells.Add(cell);
+                if (CanPlace("chair", cell.x, cell.y, chairRot)) cells.Add(cell);
             return true;
         }
 
@@ -140,11 +163,11 @@ namespace PhotoIdle
             return list;
         }
 
-        /// <summary>그 가구를 (c0, r0, flip) 에 놓을 수 있는지: 방 안이고 다른 가구와 겹치지 않음.</summary>
-        public static bool CanPlace(string item, int c0, int r0, bool flip)
+        /// <summary>그 가구를 (c0, r0, rot) 에 놓을 수 있는지: 방 안이고 다른 가구와 겹치지 않음.</summary>
+        public static bool CanPlace(string item, int c0, int r0, int rot)
         {
             if (!TryGetProp(item, out var prop) || _room == null) return false;
-            var pl = MakePlacement(prop, c0, r0, flip);
+            var pl = MakePlacement(prop, c0, r0, rot);
             if (pl.c0 < 0 || pl.r0 < 0 || pl.c0 + pl.cols > _room.width || pl.r0 + pl.rows > _room.height) return false;
             foreach (var kv in _placed)
             {
@@ -157,11 +180,11 @@ namespace PhotoIdle
         }
 
         /// <summary>옮기는 동안 미리 보기: 그 자리에 놓았을 때 그림 위치(앞쪽 꼭짓점)와 정렬 순서.</summary>
-        public static Vector2 PreviewPosition(string item, int c0, int r0, bool flip, out int sortOrder)
+        public static Vector2 PreviewPosition(string item, int c0, int r0, int rot, out int sortOrder)
         {
             sortOrder = 0;
             if (!TryGetProp(item, out var prop) || _room == null) return Vector2.zero;
-            var pl = MakePlacement(prop, c0, r0, flip);
+            var pl = MakePlacement(prop, c0, r0, rot);
             sortOrder = IsoRoom.SortOrder(_room.CellToWorld(pl.Center.x, pl.Center.y).y);
             return _room.CellToWorld(pl.FrontCorner.x, pl.FrontCorner.y);
         }
@@ -205,8 +228,9 @@ namespace PhotoIdle
         }
 
         /// <summary>그림 기준 칸 좌표 (a: 그림의 c 방향, b: 그림의 r 방향, 가구 뒤쪽 칸 기준) → 가구 transform 의 로컬 위치 (뒤집히면 transform 이 같이 뒤집음).</summary>
-        static Vector2 ArtLocal(Prop p, float a, float b)
+        static Vector2 ArtLocal(Prop p, Placement pl, float a, float b)
         {
+            if (pl.back) { a = p.u / 16f - 1f - a; b = p.v / 16f - 1f - b; } // 뒷모습: 바닥 가운데 기준 180도
             float da = a - (-0.5f + p.u / 16f), db = b - (-0.5f + p.v / 16f);
             return new Vector2((da - db) * 0.5f, -(da + db) * 0.25f);
         }
@@ -303,6 +327,9 @@ namespace PhotoIdle
         // 침대 그림(bed.png)에서 잘 때 턱이 놓일 픽셀 (왼쪽 위 기준).
         // make_furniture.ps1 이 알려 주는 이불 윗단 가운데 (56, 38) 에서 얼굴이 이불에 덜 묻히게 조금 위·오른쪽으로
         static readonly Vector2 BedPillowPx = new Vector2(58f, 33f);
+        // 뒷모습 침대 (bed_back.png): 베개가 카메라 쪽. 머리는 베개 가운데 (35, 44), 이불 볼록함은 이불 윗단 (40, 42) 에서 시작
+        static readonly Vector2 BedBackHeadPx = new Vector2(35f, 44f);
+        static readonly Vector2 BedBackChinPx = new Vector2(40f, 42f);
 
         // 침대가 없을 때 졸러 가는 신문지 자리 (작은 방에서는 안쪽으로)
         static Vector2Int NewspaperCell => new Vector2Int(Mathf.Min(5, _room.width - 2), Mathf.Min(4, _room.height - 2));
@@ -562,7 +589,7 @@ namespace PhotoIdle
             {
                 if (!_placed.TryGetValue(p.item, out var pl)) continue;
                 var pivotPx = p.PivotPx;
-                var sprite = Art.Load(p.art, pivotPx);
+                var sprite = PropSprite(p.item, pl.rot);
                 if (sprite == null) continue;
 
                 var sr = NewSprite(props, p.art, sprite, room.CellToWorld(pl.FrontCorner.x, pl.FrontCorner.y));
@@ -581,7 +608,7 @@ namespace PhotoIdle
 
                 if (p.item == "bed" && bed == null)
                 {
-                    bed = MakeBed(sr, pivotPx, f.standCell, pl.flip);
+                    bed = MakeBed(sr, pivotPx, f.standCell, pl.flip, pl.back);
                     f.bed = bed;
                 }
                 placed[p.item] = f;
@@ -589,7 +616,7 @@ namespace PhotoIdle
 
             // 스탠드 불빛 (스탠드 칸 위)
             if (placed.TryGetValue("lamp", out var lamp) && TryGetProp("lamp", out var lampProp))
-                lamp.glow = PointLight(lamp.transform, ArtLocal(lampProp, 0f, 0f) + new Vector2(0f, 0.8f), new Color(1f, 0.85f, 0.8f), 1.8f, 0.2f);
+                lamp.glow = PointLight(lamp.transform, ArtLocal(lampProp, _placed["lamp"], 0f, 0f) + new Vector2(0f, 0.8f), new Color(1f, 0.85f, 0.8f), 1.8f, 0.2f);
 
             // 의자: 앉는 자리 (의자 칸). 앉으면 의자 그림(방석) → 주인공 → 등받이만 따로 그린 그림 순서로 겹쳐서, 방석 위에 앉아 등받이에 기댄 모습
             if (placed.TryGetValue("chair", out var chair))
@@ -599,7 +626,8 @@ namespace PhotoIdle
                 chair.seatPos = room.CellToWorld(cpl.c0, cpl.r0) + new Vector2(0f, ChairSeatLift);
                 chair.seatOrder = chair.sr.sortingOrder + 1;
                 chair.faceDir = SitFacing(cpl.front);
-                var back = ChairBackSprite(chair.sr.sprite);
+                // 뒷모습 의자(앉는 사람이 카메라 쪽을 봄)는 등받이가 사람 뒤라 덧그리지 않음
+                var back = cpl.back ? null : ChairBackSprite(chair.sr.sprite);
                 if (back != null)
                 {
                     chair.seatFront = NewSprite(chair.transform, "ChairBack", back, chair.transform.position);
@@ -607,7 +635,7 @@ namespace PhotoIdle
                     chair.seatFront.sortingOrder = chair.sr.sortingOrder + 2;
                     chair.seatFront.enabled = false; // 앉아 있을 때만
                 }
-                else chair.seatOrder = chair.sr.sortingOrder - 1; // 그림을 못 나누면 의자 전체 뒤에
+                else if (!cpl.back) chair.seatOrder = chair.sr.sortingOrder - 1; // 그림을 못 나누면 의자 전체 뒤에
             }
             if (placed.TryGetValue("desk", out var desk) && TryGetProp("desk", out var deskProp))
             {
@@ -629,10 +657,11 @@ namespace PhotoIdle
                     }
                 }
                 // 모니터 불빛 (쓸 때만 켜짐)
-                desk.glow = PointLight(desk.transform, ArtLocal(deskProp, 0.2f, 0f) + new Vector2(0f, 0.75f), new Color(0.75f, 0.88f, 1f), 1.3f, 0.3f);
+                desk.glow = PointLight(desk.transform, ArtLocal(deskProp, dpl, 0.2f, 0f) + new Vector2(0f, 0.75f), new Color(0.75f, 0.88f, 1f), 1.3f, 0.3f);
                 desk.glow.enabled = false;
                 // 모니터 화면 (쓸 때 코딩 / 방송 / 채팅 화면이 나옴)
                 desk.screen = MonitorScreen.Create(desk.sr, desk.glow);
+                if (desk.screen != null) desk.screen.hidden = dpl.back; // 뒷모습: 화면은 안 보이고 불빛만
                 if (chair != null && chair.use == FurnitureUse.Computer) chair.screen = desk.screen;
             }
             return bed;
@@ -669,6 +698,13 @@ namespace PhotoIdle
             f.sr = sr;
             // 앞면(침대는 옆면) 둘레에서 걸어갈 수 있는 첫 칸에 서서 가구 쪽을 봅니다
             var cands = StandCandidates(pl, sideFirst);
+            // 화분·스탠드는 어느 쪽에서 써도 같으니, 가구를 보며 뒷모습이 되는 칸(물 주는 팔을 그릴 수 있음)부터
+            if (use == FurnitureUse.Water || use == FurnitureUse.Lamp)
+            {
+                var north = cands.FindAll(x => x.face.StartsWith("north"));
+                cands.RemoveAll(x => x.face.StartsWith("north"));
+                cands.InsertRange(0, north);
+            }
             f.standCell = room.NearestWalkable(cands[0].cell);
             f.faceDir = cands[0].face;
             foreach (var (cell, face) in cands)
@@ -706,58 +742,79 @@ namespace PhotoIdle
             {
                 if (!Has(p.item)) continue;
                 var s = GM?.GetPlacement(p.item);
-                if (s != null && CanPlace(p.item, s.c, s.r, s.flip)) _placed[p.item] = MakePlacement(p, s.c, s.r, s.flip);
+                int rot = s != null ? MakeRot(s.flip, s.back) : 0;
+                if (s != null && CanPlace(p.item, s.c, s.r, rot)) _placed[p.item] = MakePlacement(p, s.c, s.r, rot);
                 else pending.Add(p);
             }
             foreach (var p in pending)
             {
-                if (CanPlace(p.item, p.c0, p.r0, false)) { _placed[p.item] = MakePlacement(p, p.c0, p.r0, false); continue; }
-                if (FindFreeSpot(p.item, p.c0, p.r0, false, out var c, out var r, out var flip))
-                    _placed[p.item] = MakePlacement(p, c, r, flip);
+                if (CanPlace(p.item, p.c0, p.r0, 0)) { _placed[p.item] = MakePlacement(p, p.c0, p.r0, 0); continue; }
+                if (FindFreeSpot(p.item, p.c0, p.r0, 0, out var c, out var r, out var rot))
+                    _placed[p.item] = MakePlacement(p, c, r, rot);
             }
         }
 
-        /// <summary>(c0, r0) 에서 가까운 순서로 놓을 수 있는 자리를 찾습니다 (같은 방향 먼저, 안 되면 돌려서).</summary>
-        public static bool FindFreeSpot(string item, int c0, int r0, bool flip, out int c, out int r, out bool outFlip)
+        /// <summary>(c0, r0) 에서 가까운 순서로 놓을 수 있는 자리를 찾습니다 (같은 방향 먼저, 안 되면 90도 돌려서).</summary>
+        public static bool FindFreeSpot(string item, int c0, int r0, int rot, out int c, out int r, out int outRot)
         {
-            c = c0; r = r0; outFlip = flip;
+            c = c0; r = r0; outRot = rot;
             if (_room == null) return false;
             for (int pass = 0; pass < 2; pass++)
             {
-                bool f = pass == 0 ? flip : !flip;
+                int f = pass == 0 ? rot : rot ^ 1;
                 for (int d = 0; d < _room.width + _room.height; d++)
                     for (int dc = -d; dc <= d; dc++)
                         for (int dr = -d; dr <= d; dr++)
                         {
                             if (Mathf.Abs(dc) + Mathf.Abs(dr) != d) continue;
                             if (!CanPlace(item, c0 + dc, r0 + dr, f)) continue;
-                            c = c0 + dc; r = r0 + dr; outFlip = f;
+                            c = c0 + dc; r = r0 + dr; outRot = f;
                             return true;
                         }
             }
             return false;
         }
 
-        static Bed MakeBed(SpriteRenderer bedSr, Vector2 pivotPx, Vector2Int sideCell, bool flip)
+        /// <summary>
+        /// 잘 수 있는 침대. 앞모습: 침대 → 머리(+1) → 볼록한 이불(+2).
+        /// 뒷모습(머리판이 카메라 쪽): 침대 → 볼록한 이불(+1) → 머리(+2) → 머리판(+3), 머리판 위로 머리끝만 살짝 보임.
+        /// </summary>
+        static Bed MakeBed(SpriteRenderer bedSr, Vector2 pivotPx, Vector2Int sideCell, bool flip, bool back)
         {
             var bed = bedSr.gameObject.AddComponent<Bed>();
             var tex = bedSr.sprite.texture;
             // 베개 픽셀 (왼쪽 위 기준) → 침대 로컬 → 월드 (침대가 뒤집혔으면 같이 뒤집힘)
-            Vector2 local = new Vector2(BedPillowPx.x + 0.5f - pivotPx.x, tex.height - BedPillowPx.y - 0.5f - pivotPx.y) / Art.PPU;
+            var headPx = back ? BedBackHeadPx : BedPillowPx;
+            Vector2 local = new Vector2(headPx.x + 0.5f - pivotPx.x, tex.height - headPx.y - 0.5f - pivotPx.y) / Art.PPU;
             bed.headPos = bedSr.transform.TransformPoint(local);
             bed.sortingOrder = bedSr.sortingOrder;
             bed.sideCell = sideCell;
             bed.flip = flip;
+            bed.back = back;
 
             // 이불 덮개: 몸이 들어간 자리가 볼록하게 솟은 그림
-            var blanketSprite = Bed.MakeMound(Art.Load("bed_blanket", pivotPx), BedPillowPx);
+            var blanketSprite = back
+                ? Bed.MakeMound(Art.Load("bed_blanket_back", pivotPx), BedBackChinPx, true)
+                : Bed.MakeMound(Art.Load("bed_blanket", pivotPx), BedPillowPx, false);
             if (blanketSprite != null)
             {
                 var b = NewSprite(bedSr.transform, "Blanket", blanketSprite, bedSr.transform.position);
                 b.transform.localScale = Vector3.one;
-                b.sortingOrder = bed.sortingOrder + 2;
+                b.sortingOrder = bed.sortingOrder + (back ? 1 : 2);
                 b.enabled = false;
                 bed.blanket = b;
+            }
+            if (back)
+            {
+                var hb = Art.Load("bed_headboard_back", pivotPx);
+                if (hb != null)
+                {
+                    var h = NewSprite(bedSr.transform, "Headboard", hb, bedSr.transform.position);
+                    h.transform.localScale = Vector3.one;
+                    h.sortingOrder = bed.sortingOrder + 3;
+                    h.enabled = false;
+                    bed.headboard = h;
+                }
             }
             return bed;
         }

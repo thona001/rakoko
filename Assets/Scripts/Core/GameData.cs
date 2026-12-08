@@ -69,6 +69,8 @@ namespace PhotoIdle
         public string id;
         public int c, r;
         public bool flip;
+        /// <summary>180도 돌린 뒷모습 (flip 과 합쳐 4방향).</summary>
+        public bool back;
     }
 
     public struct DrawResult

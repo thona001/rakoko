@@ -19,10 +19,18 @@ namespace PhotoIdle
         public Vector2Int sideCell;
         /// <summary>침대가 좌우로 뒤집혀(돌려) 있음: 잘 때 머리 그림도 뒤집습니다.</summary>
         public bool flip;
+        /// <summary>뒷모습 침대 (머리판이 카메라 쪽): 머리를 이불 앞에 그리고, 그 앞에 머리판을 덧그립니다.</summary>
+        public bool back;
+        /// <summary>뒷모습 침대의 머리판 덮개 (잘 때만 켜짐).</summary>
+        public SpriteRenderer headboard;
+
+        /// <summary>잘 때 머리 그림의 정렬 순서.</summary>
+        public int HeadOrder => sortingOrder + (back ? 2 : 1);
 
         public void SetOccupied(bool occupied)
         {
             if (blanket != null) blanket.enabled = occupied;
+            if (headboard != null) headboard.enabled = occupied;
         }
 
         // ───────── 이불 속 몸: 이불 픽셀을 몸 모양 높이만큼 위로 올립니다 ─────────
@@ -41,8 +49,8 @@ namespace PhotoIdle
             new Vector4(0.94f, 0.09f, 5.5f, 5.4f),  // 발끝 (이불이 뾰족)
         };
 
-        /// <summary>이불 덮개 그림에서 몸이 누운 자리를 볼록하게 솟게 한 그림. chinPx: 턱 픽셀 (왼쪽 위 기준).</summary>
-        public static Sprite MakeMound(Sprite blanket, Vector2 chinPx)
+        /// <summary>이불 덮개 그림에서 몸이 누운 자리를 볼록하게 솟게 한 그림. chinPx: 턱 픽셀 (왼쪽 위 기준). reverse: 뒷모습 침대 (머리 → 발이 반대).</summary>
+        public static Sprite MakeMound(Sprite blanket, Vector2 chinPx, bool reverse = false)
         {
             if (blanket == null || !blanket.texture.isReadable) return blanket;
             var r = blanket.textureRect;
@@ -53,7 +61,7 @@ namespace PhotoIdle
                 for (int x = 0; x < w; x++)
                     src[y * w + x] = all[((int)r.y + y) * blanket.texture.width + (int)r.x + x];
 
-            var outPx = Raise(src, w, h, chinPx);
+            var outPx = Raise(src, w, h, chinPx, reverse);
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
             tex.SetPixels32(outPx);
             tex.Apply();
@@ -65,10 +73,10 @@ namespace PhotoIdle
         /// <summary>이불(파란 계열) 픽셀만: 발판(나무)은 그대로.</summary>
         static bool IsBlanket(Color32 c) => c.a > 0 && c.b > c.r + 8;
 
-        static float Height(Vector2 p, Vector2 start)
+        static float Height(Vector2 p, Vector2 start, Vector2 along)
         {
-            // p - start = t * BodyLength * AlongDir + s * AcrossDir 를 풉니다
-            Vector2 a = AlongDir * BodyLength, b = AcrossDir, v = p - start;
+            // p - start = t * BodyLength * along + s * AcrossDir 를 풉니다
+            Vector2 a = along * BodyLength, b = AcrossDir, v = p - start;
             float det = a.x * b.y - a.y * b.x;
             float t = (v.x * b.y - v.y * b.x) / det;
             float s = (a.x * v.y - a.y * v.x) / det;
@@ -87,10 +95,11 @@ namespace PhotoIdle
         /// 가까운 볼록한 면이 먼 면을 가리고, 올라간 만큼의 앞면은 조금 어둡게 칠합니다.
         /// src / 결과는 Unity 순서 (아래 줄부터).
         /// </summary>
-        public static Color32[] Raise(Color32[] src, int w, int h, Vector2 chinPx)
+        public static Color32[] Raise(Color32[] src, int w, int h, Vector2 chinPx, bool reverse = false)
         {
             var dst = (Color32[])src.Clone();
-            Vector2 start = chinPx + AlongDir * BodyStart;
+            Vector2 along = reverse ? -AlongDir : AlongDir;
+            Vector2 start = chinPx + along * BodyStart;
             var hf = new float[w * h];   // 위에서 센 줄 기준, 부드러운 높이
             var tone = new int[w * h];   // -1 그늘, 0 보통, 1 밝음
             for (int yt = 0; yt < h; yt++)
@@ -99,12 +108,12 @@ namespace PhotoIdle
                     var c = src[(h - 1 - yt) * w + x];
                     if (!IsBlanket(c)) continue;
                     var p = new Vector2(x + 0.5f, yt + 0.5f);
-                    float hv = Height(p, start);
+                    float hv = Height(p, start, along);
                     hf[yt * w + x] = hv;
                     if (hv <= 0f) continue;
                     // 빛은 왼쪽 위: 오른쪽으로 올라가는 면(왼쪽을 봄)·앞으로 올라가는 면(위를 봄)은 밝게
-                    float gx = Height(p + Vector2.right, start) - Height(p - Vector2.right, start);
-                    float gy = Height(p + Vector2.up, start) - Height(p - Vector2.up, start); // 위에서 센 줄: +y = 아래(앞)
+                    float gx = Height(p + Vector2.right, start, along) - Height(p - Vector2.right, start, along);
+                    float gy = Height(p + Vector2.up, start, along) - Height(p - Vector2.up, start, along); // 위에서 센 줄: +y = 아래(앞)
                     float l = gx * 0.6f + gy * 0.2f + 0.1f;
                     tone[yt * w + x] = l > 0.35f ? 1 : l < -0.9f ? -1 : 0;
                 }
