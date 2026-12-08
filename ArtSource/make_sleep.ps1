@@ -186,6 +186,11 @@ $front = [HeroSleepMaker]::Make("$hero\idle_blink_south-east_0.png", "$hero\slee
 # 그 뒤 12픽셀에 걸쳐 화면 아래(중력)로 휘어 베개 위로 늘어뜨림 (눕는 만큼 세로 60%)
 $frontFlip = [HeroSleepMaker]::Make("$hero\idle_blink_south-west_0.png", "$hero\sleep_flip.png", 56, 39.0, 55.5, -$tilt, $false, @(57, 25, 78, 63, 25, 26, 12, 60, 0, 0))
 "sleep_flip.png       턱 픽셀: $frontFlip"
+# 누워서 핸드폰 보는 얼굴: 같은 방법으로 눈 뜬 그림(idle_south-*_0)을 돌림 → 턱 위치가 자는 그림과 같음
+$phone = [HeroSleepMaker]::Make("$hero\idle_south-east_0.png", "$hero\sleep_phone.png", 56, 41.0, 55.5, $tilt, $false)
+"sleep_phone.png      턱 픽셀: $phone"
+$phoneFlip = [HeroSleepMaker]::Make("$hero\idle_south-west_0.png", "$hero\sleep_phone_flip.png", 56, 39.0, 55.5, -$tilt, $false, @(57, 25, 78, 63, 25, 26, 12, 60, 0, 0))
+"sleep_phone_flip.png 턱 픽셀: $phoneFlip"
 # 뒷모습: 북동 뒤통수 위 50줄 (머리카락만), 목 = (41, 53.5). 정수리를 (-2, 1) 로: 시계 방향 180 + 63.43도.
 # 머리가 머리판 뒤에 누워서 머리판 위로 머리카락만 살짝 보입니다
 $back = [HeroSleepMaker]::Make("$hero\idle_north-east_0.png", "$hero\sleep_back.png", 50, 41.0, 53.5, 180 + $tilt, $true)

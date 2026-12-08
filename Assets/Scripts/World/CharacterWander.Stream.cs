@@ -46,6 +46,21 @@ namespace PhotoIdle
             "여기 자막 조금만 고쳐 줘~", "썸네일 좋다! 라동부 최고~", "이 장면은 컷 해 주세요…",
             "업로드는 내일 저녁으로 하자!", "효과음 하나만 넣어 줘~", "이거 재밌다 ㅋㅋ 살리자!",
         };
+        static readonly string[] CafeStartLines = { "방종했다~ 팬카페 보러 가야지!", "키몽이들 카페에 뭐 올렸나 볼까~" };
+        static readonly string[] CafePhoneStartLines = { "방종! 누워서 카페 봐야지~", "핸드폰으로 팬카페 보자~" };
+        static readonly string[] CafeLines =
+        {
+            "오늘 방송 후기 올라왔다!", "팬아트 너무 귀여워…!", "이 짤 누가 만들었어 ㅋㅋ", "댓글 달아 줘야지~",
+            "방송 클립 벌써 올라왔네!", "다들 출석 체크 했구나~", "다음 컨텐츠 건의 많네…", "키몽이들 글 다 읽을 거야!",
+            "공지에 좋아요 많다~", "오늘 방송 재밌었다니 다행이다…",
+        };
+        static readonly string[] CafeDoneLines = { "카페 다 봤다~ 이제 쉬자!", "키몽이들 글 다 읽었다! 오늘 끝~" };
+        /// <summary>평소 핸드폰 볼 때.</summary>
+        static readonly string[] PhoneLines =
+        {
+            "쇼츠 보는 중~", "팬카페 구경~", "클립 보는 중 ㅋㅋ", "알림 왔다!", "라동부한테 톡 왔네~",
+            "오늘 운세 봐야지~", "다른 방송 구경 중~", "배달 앱 구경… 뭐 먹지?",
+        };
         static readonly string[] DayDoneLines = { "오늘 일 끝! 수고했다 나 자신~", "라동부도 오늘 고생했어~ 이제 쉬자!" };
         static readonly string[] StreamTapLines =
         {
@@ -53,12 +68,14 @@ namespace PhotoIdle
         };
         static readonly string[] PrepTapLines = { "지금 방송 준비 중이야~", "조금 있다 방송 켤게!", "헤헤, 기다려 줘~" };
         static readonly string[] AfterTapLines = { "지금 작업 중이야~", "조금만 더 하고 쉴게!", "헤헤, 응원해 줘~" };
+        static readonly string[] CafeTapLines = { "지금 카페 보는 중~", "키몽이 글 읽고 있어!", "헤헤, 너도 카페 놀러 와~" };
 
         /// <summary>앉아서 일정 중일 때 눌렀을 때 할 말.</summary>
         static string SessionTapLine()
         {
-            var phase = StreamSchedule.Now();
-            return Pick(phase == StreamPhase.Live ? StreamTapLines : phase == StreamPhase.Prep ? PrepTapLines : AfterTapLines);
+            var phase = StreamSchedule.Now(out var plan);
+            return Pick(phase == StreamPhase.Live ? StreamTapLines : phase == StreamPhase.Prep ? PrepTapLines
+                      : plan.after == AfterWork.Cafe ? CafeTapLines : AfterTapLines);
         }
 
         /// <summary>방송 일정으로 컴퓨터에 앉아 있는 중 (누르면 코인만 주고 일어나지 않음).</summary>
@@ -75,13 +92,28 @@ namespace PhotoIdle
         static Furniture Desk => Furniture.Find("desk");
 
         /// <summary>지금 방송 일정 때문에 컴퓨터로 가야 하는지.</summary>
-        bool WantsDesk() => StreamSchedule.Now() != StreamPhase.Free && Desk != null && Time.time >= _deskRetry;
+        bool WantsDesk()
+        {
+            var phase = StreamSchedule.Now(out var plan);
+            return phase != StreamPhase.Free && !PhoneCafe(phase, plan) && Desk != null && Time.time >= _deskRetry;
+        }
+
+        /// <summary>오늘 방종 뒤 카페 보기를 핸드폰으로 하는 시간인지.</summary>
+        static bool PhoneCafe(StreamPhase phase, StreamPlan plan) => phase == StreamPhase.After && plan.after == AfterWork.Cafe && plan.cafePhone;
+
+        /// <summary>지금 핸드폰으로 카페를 봐야 하는지.</summary>
+        bool WantsPhoneCafe()
+        {
+            var phase = StreamSchedule.Now(out var plan);
+            return PhoneCafe(phase, plan);
+        }
 
         /// <summary>하던 일(자기·쉬기)을 멈추고 갈 일이 생겼는지: 방송 시간이거나 배달이 왔음.</summary>
         string Interrupt()
         {
             if (DeliveryBag.Pending != null) return "앗, 배달 왔다!";
             if (WantsDesk()) return StreamSchedule.Now() == StreamPhase.Prep ? "앗, 방송 준비할 시간이다!" : "앗, 방송 시간이다!";
+            if (WantsPhoneCafe()) return "앗, 카페 봐야지!";
             return null;
         }
 
@@ -105,7 +137,7 @@ namespace PhotoIdle
                 var phase = StreamSchedule.Now(out var plan);
                 if (phase == StreamPhase.Free)
                 {
-                    GameUI.I?.ShowBubble(transform, Pick(DayDoneLines), 2.2f);
+                    GameUI.I?.ShowBubble(transform, Pick(shown == StreamPhase.After && plan.after == AfterWork.Cafe ? CafeDoneLines : DayDoneLines), 2.2f);
                     yield return new WaitForSeconds(2.2f);
                     break;
                 }
@@ -124,17 +156,23 @@ namespace PhotoIdle
                     if (resumed) line = phase == StreamPhase.Live ? "다녀왔어~ 계속 하자!" : "다녀왔다~ 마저 하자!";
                     else if (phase == StreamPhase.Prep) line = "방송 30분 전! 준비하자~";
                     else if (phase == StreamPhase.Live) line = Pick(LiveStartLines);
-                    else line = Pick(plan.after == AfterWork.Work ? WorkStartLines : ConfirmStartLines);
+                    else line = Pick(AfterStartLines(plan));
                     if (!resumed && phase == StreamPhase.After && shown == StreamPhase.Live)
                     {
                         // 방종 인사 먼저, 그다음 작업 시작
                         GameUI.I?.ShowBubble(transform, Pick(LiveEndLines), 2.4f);
                         AudioManager.Play(Sfx.Rare, 0.35f);
                         yield return new WaitForSeconds(2.6f);
-                        line = Pick(plan.after == AfterWork.Work ? WorkStartLines : ConfirmStartLines);
+                        line = Pick(AfterStartLines(plan));
                     }
                     else if (!resumed && phase == StreamPhase.Live) AudioManager.Play(Sfx.Rare, 0.4f);
                     GameUI.I?.ShowBubble(transform, line, 2.4f);
+                    if (PhoneCafe(phase, plan))
+                    {
+                        // 카페는 핸드폰으로: 컴퓨터를 끄고 일어나서 (침대로) 감
+                        yield return new WaitForSeconds(1.8f);
+                        break;
+                    }
                     shown = phase;
                     _sessionDay = plan.day;
                     _sessionPhase = phase;
@@ -144,7 +182,7 @@ namespace PhotoIdle
                 {
                     string[] lines = phase == StreamPhase.Prep ? PrepLines
                                    : phase == StreamPhase.Live ? LiveLines
-                                   : plan.after == AfterWork.Work ? WorkLines : ConfirmLines;
+                                   : plan.after == AfterWork.Work ? WorkLines : plan.after == AfterWork.Confirm ? ConfirmLines : CafeLines;
                     GameUI.I?.ShowBubble(transform, Pick(lines), 2.2f);
                     nextLine = Time.time + Random.Range(4f, 6.5f);
                 }
@@ -165,10 +203,116 @@ namespace PhotoIdle
                 case StreamPhase.Live: _screen.SetModes(MonitorScreen.Mode.Stream, MonitorScreen.Mode.Stream, MonitorScreen.Mode.Chat); break;
                 case StreamPhase.After:
                     if (after == AfterWork.Work) _screen.SetModes(MonitorScreen.Mode.Code);
+                    else if (after == AfterWork.Cafe) _screen.SetModes(MonitorScreen.Mode.Chat); // 카페 글 목록
                     else _screen.SetModes(MonitorScreen.Mode.Stream, MonitorScreen.Mode.Chat);
                     break;
                 default: _screen.SetModes(); break;
             }
+        }
+
+        static string[] AfterStartLines(StreamPlan plan) =>
+            plan.after == AfterWork.Work ? WorkStartLines
+          : plan.after == AfterWork.Confirm ? ConfirmStartLines
+          : plan.cafePhone ? CafePhoneStartLines : CafeStartLines;
+
+        // ───────── 핸드폰 ─────────
+
+        /// <summary>침대에 누워 이불 밖으로 한쪽 팔을 꺼내 핸드폰을 보는 중.</summary>
+        bool _bedPhone;
+        /// <summary>서서 두 손으로 핸드폰을 들고 보는 중.</summary>
+        bool _phoneHold;
+        int _cafeDay = -1;
+
+        /// <summary>방종 뒤 핸드폰으로 카페 보기: 침대가 있으면 누워서, 없거나 못 가면 서서.</summary>
+        IEnumerator GoPhoneCafe()
+        {
+            StreamSchedule.Now(out var plan);
+            bool resumed = plan.day == _cafeDay;
+            _cafeDay = plan.day;
+            string line = resumed ? "다시 카페 마저 보자~" : null;
+            if (CanPhoneInBed) yield return PhoneInBed(true, line);
+            else yield return PhoneStanding(true, line ?? Pick(CafePhoneStartLines));
+        }
+
+        bool CanPhoneInBed => bed != null && sprites != null && sprites.BedPhoneArm(bed.back, bed.flip) != null;
+
+        /// <summary>침대로 가서 누워 핸드폰을 봅니다 (cafe: 방종 뒤 카페 일정이 끝날 때까지, 아니면 잠깐). 침대에 못 가면 서서 봅니다.</summary>
+        IEnumerator PhoneInBed(bool cafe, string line = null)
+        {
+            GameUI.I?.ShowBubble(transform, line ?? (cafe ? Pick(CafePhoneStartLines) : "누워서 핸드폰 봐야지~"), 1.6f);
+            yield return WalkTo(bed.sideCell);
+            if (room.WorldToCell(transform.position) != bed.sideCell) { yield return PhoneStanding(cafe, null); yield break; }
+
+            _sleeping = true;   // 침대에 누운 그림 (머리 + 이불)
+            _bedPhone = true;   // 눈 뜬 얼굴 + 핸드폰 든 팔
+            _dozing = false;
+            _breathRate = 1f;
+            transform.position = bed.headPos;
+            bed.SetOccupied(true);
+            AudioManager.Play(Sfx.Tick, 0.5f);
+            yield return PhoneLoop(cafe);
+            WakeUp();
+            yield return new WaitForSeconds(0.6f);
+        }
+
+        /// <summary>제자리에 서서 두 손으로 핸드폰을 봅니다.</summary>
+        IEnumerator PhoneStanding(bool cafe, string line)
+        {
+            if (sprites != null) _dir = HeroSpriteSet.FrontDir;
+            _phoneHold = true;
+            GameUI.I?.ShowBubble(transform, line ?? (cafe ? Pick(CafePhoneStartLines) : "핸드폰 좀 볼까~"), 1.6f);
+            yield return PhoneLoop(cafe);
+            _phoneHold = false;
+        }
+
+        /// <summary>핸드폰 보는 동안: 말풍선. cafe 면 카페 일정이 끝날 때까지 (배달이 오면 받으러), 아니면 잠깐 (방송 시간·배달이면 그만).</summary>
+        IEnumerator PhoneLoop(bool cafe)
+        {
+            float until = cafe ? float.MaxValue : Time.time + Random.Range(9f, 13f);
+            float nextLine = Time.time + 2f;
+            _inSession = cafe;
+            while (Time.time < until)
+            {
+                if (!cafe && WantsPhoneCafe())
+                {
+                    // 보던 핸드폰으로 그대로 카페 보기 시작
+                    cafe = true;
+                    _inSession = true;
+                    until = float.MaxValue;
+                    StreamSchedule.Now(out var today);
+                    _cafeDay = today.day;
+                    GameUI.I?.ShowBubble(transform, "이제 카페 보자~", 1.6f);
+                    nextLine = Time.time + 3f;
+                }
+                if (cafe)
+                {
+                    var phase = StreamSchedule.Now(out var plan);
+                    if (!PhoneCafe(phase, plan))
+                    {
+                        GameUI.I?.ShowBubble(transform, Pick(CafeDoneLines), 2f);
+                        yield return new WaitForSeconds(2f);
+                        break;
+                    }
+                    if (DeliveryBag.Pending != null)
+                    {
+                        GameUI.I?.ShowBubble(transform, "배달 왔다! 받아 와야지~", 1.6f);
+                        yield return new WaitForSeconds(1.4f);
+                        break;
+                    }
+                }
+                else
+                {
+                    string stop = Interrupt();
+                    if (stop != null) { GameUI.I?.ShowBubble(transform, stop, 1.4f); break; }
+                }
+                if (Time.time >= nextLine)
+                {
+                    GameUI.I?.ShowBubble(transform, Pick(cafe ? CafeLines : PhoneLines), 2.2f);
+                    nextLine = Time.time + Random.Range(3.8f, 5.8f);
+                }
+                yield return null;
+            }
+            _inSession = false;
         }
 
         // ───────── 배달 봉투 ─────────

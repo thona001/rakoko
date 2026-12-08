@@ -543,6 +543,7 @@ namespace PhotoIdle
             _watering = false;
             _using = null;
             _inSession = false;
+            _phoneHold = false;
             if (_food != null) { Destroy(_food.gameObject); _food = null; }
             if (_eating != null) { GameManager.I?.EatDelivery(_eating); _eating = null; } // 먹던 건 다 먹은 걸로
         }
@@ -584,14 +585,24 @@ namespace PhotoIdle
         bool UpdateSpecialPose()
         {
             Sprite hands = null;
-            bool special = SpecialPose(ref hands);
+            Vector2? phone = null;
+            bool special = SpecialPose(ref hands, ref phone);
             SetHands(hands);
+            SetHandPhone(phone);
+            SetBedPhone(_sleeping && _bedPhone && bed != null);
             return special;
         }
 
-        bool SpecialPose(ref Sprite hands)
+        bool SpecialPose(ref Sprite hands, ref Vector2? phone)
         {
             if (_held) { UpdateHeld(); return true; }
+            if (_phoneHold && sprites != null && _seat == null) // 서서 두 손으로 핸드폰
+            {
+                body.sortingOrder = IsoRoom.SortOrder(transform.position.y);
+                var s = sprites.Breathing(_dir, 0f, Blinking());
+                body.sprite = PhoneFrame(s, _dir, out phone);
+                return true;
+            }
             if (_seat != null && sprites != null)
             {
                 // 방석 위, 등받이 뒤. 폴짝 오르내리는 동안은 서 있는 자리 기준 (의자 앞에 있으면 앞에)
@@ -642,6 +653,71 @@ namespace PhotoIdle
             _screen?.Keystroke();
             if (Random.value < 0.35f) AudioManager.Play(Sfx.Tick, 0.18f); // 타닥
             _nextKey = Time.time + Random.Range(0.1f, 0.22f);
+        }
+
+        // ───────── 핸드폰 (서서 / 침대에서) ─────────
+
+        static readonly Dictionary<Sprite, (Sprite s, Vector2 phone, bool visible)> _phoneFrames = new Dictionary<Sprite, (Sprite, Vector2, bool)>();
+        SpriteRenderer _handPhone, _bedPhoneArm;
+
+        /// <summary>두 손을 가슴 앞으로 모아 핸드폰을 든 몸 그림. phone = 핸드폰 자리 (몸 로컬, 유닛), 뒷모습이면 null (몸에 가려짐).</summary>
+        static Sprite PhoneFrame(Sprite s, string dir, out Vector2? phone)
+        {
+            phone = null;
+            if (s == null || !TryRig(dir, HeroArms.Pose.Type, out var rig)) return s;
+            if (!_phoneFrames.TryGetValue(s, out var f) || f.s == null)
+            {
+                var px = ReadPixels(s);
+                if (px == null) return s;
+                var drawn = HeroArms.Phone(px, rig, out float x, out float y, out bool visible);
+                // 위에서 센 픽셀 → 스프라이트 피벗 기준 로컬 (1px 단위로)
+                var local = new Vector2(Mathf.Round(x - s.pivot.x), Mathf.Round(HeroArms.H - y - s.pivot.y)) / s.pixelsPerUnit;
+                f = (MakeSprite(drawn, s, "_phone"), local, visible);
+                _phoneFrames[s] = f;
+            }
+            if (f.visible) phone = f.phone;
+            return f.s;
+        }
+
+        void SetHandPhone(Vector2? local)
+        {
+            if (local == null || sprites == null || sprites.HandPhone == null)
+            {
+                if (_handPhone != null) _handPhone.enabled = false;
+                return;
+            }
+            if (_handPhone == null)
+            {
+                _handPhone = new GameObject("HandPhone").AddComponent<SpriteRenderer>();
+                _handPhone.transform.SetParent(body.transform, false);
+                _handPhone.sprite = sprites.HandPhone;
+            }
+            _handPhone.transform.localPosition = local.Value;
+            _handPhone.sharedMaterial = body.sharedMaterial;
+            _handPhone.color = body.color;
+            _handPhone.sortingOrder = body.sortingOrder + 1;
+            _handPhone.enabled = true;
+        }
+
+        /// <summary>침대에서 이불 밖으로 꺼낸 팔 + 핸드폰 (이불보다 앞, 뒷모습 침대는 머리판 뒤).</summary>
+        void SetBedPhone(bool on)
+        {
+            var s = on && sprites != null ? sprites.BedPhoneArm(bed.back, bed.flip) : null;
+            if (s == null)
+            {
+                if (_bedPhoneArm != null) _bedPhoneArm.enabled = false;
+                return;
+            }
+            if (_bedPhoneArm == null)
+            {
+                _bedPhoneArm = new GameObject("BedPhoneArm").AddComponent<SpriteRenderer>();
+                _bedPhoneArm.transform.SetParent(body.transform, false);
+            }
+            _bedPhoneArm.sprite = s;
+            _bedPhoneArm.sharedMaterial = body.sharedMaterial;
+            _bedPhoneArm.color = body.color;
+            _bedPhoneArm.sortingOrder = bed.sortingOrder + (bed.back ? 2 : 3);
+            _bedPhoneArm.enabled = true;
         }
 
         // ───────── 팔 자세 (HeroArms) ─────────

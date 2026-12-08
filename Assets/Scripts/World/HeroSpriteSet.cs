@@ -85,8 +85,36 @@ namespace PhotoIdle
         static readonly Vector2 SleepFlipPivot = new Vector2(69f, 38f);
         static readonly Vector2 SleepBackFlipPivot = new Vector2(17f, 64f);
 
+        // 누워서 핸드폰 (ArtSource/make_sleep.ps1 → sleep_phone*.png: 눈 뜬 얼굴, 턱 = 자는 그림과 같음,
+        //  ArtSource/make_phone.ps1 → bed_phone*.png: 이불 밖으로 꺼낸 팔 + 핸드폰, 피벗 = 턱 / 목)
+        Sprite _phoneHead, _phoneHeadFlip, _bedPhone, _bedPhoneFlip, _bedPhoneBack, _bedPhoneBackFlip;
+        static readonly Vector2 BedPhonePivot = new Vector2(30f, 18f), BedPhoneFlipPivot = new Vector2(10f, 18f);
+        static readonly Vector2 BedPhoneBackPivot = new Vector2(20f, 12f);
+
+        /// <summary>침대에서 핸드폰 볼 때 머리 (앞모습: 눈 뜬 얼굴, 뒷모습: 자는 뒤통수와 같음).</summary>
+        public Sprite PhoneHead(bool back, bool flip)
+        {
+            if (back) return Sleeping(0f, true, flip);
+            var s = flip ? _phoneHeadFlip : _phoneHead;
+            return s != null ? s : Sleeping(0f, false, flip);
+        }
+
+        /// <summary>침대에서 이불 밖으로 꺼내 핸드폰을 든 팔 (피벗 = 누운 머리의 턱). 없으면 null.</summary>
+        public Sprite BedPhoneArm(bool back, bool flip) => back ? (flip ? _bedPhoneBackFlip : _bedPhoneBack) : (flip ? _bedPhoneFlip : _bedPhone);
+
+        /// <summary>손에 든 핸드폰 (피벗 = 가운데).</summary>
+        public Sprite HandPhone { get; private set; }
+
         void MakeSleepFrames()
         {
+            _phoneHead = Art.Load("Hero/sleep_phone", SleepPivot, HeroPPU);
+            _phoneHeadFlip = Art.Load("Hero/sleep_phone_flip", SleepFlipPivot, HeroPPU);
+            _bedPhone = Art.Load("Hero/bed_phone", BedPhonePivot, HeroPPU);
+            _bedPhoneFlip = Art.Load("Hero/bed_phone_flip", BedPhoneFlipPivot, HeroPPU);
+            _bedPhoneBack = Art.Load("Hero/bed_phone_back", BedPhoneBackPivot, HeroPPU);
+            _bedPhoneBackFlip = Art.Load("Hero/bed_phone_back_flip", BedPhoneBackPivot, HeroPPU);
+            HandPhone = Art.Load("Hero/phone", new Vector2(3.5f, 5f), HeroPPU);
+
             // 누운 머리 그림이 있으면 그것을, 없으면 서 있는 머리를 잘라 씁니다
             var lying = Art.Load("Hero/sleep", SleepPivot, HeroPPU);
             if (lying != null) _sleep = new[] { lying };

@@ -134,6 +134,32 @@ namespace PhotoIdle
             return px;
         }
 
+        /// <summary>
+        /// 핸드폰 보기: 두 아래팔을 가슴 앞으로 모아 핸드폰을 듭니다 (앞모습). 뒷모습은 앞으로 뻗은 팔 하나 (핸드폰은 몸에 가려 안 보임).
+        /// (phoneX, phoneY) = 핸드폰 가운데 (위에서 센 픽셀). 앞모습이 아니면 false.
+        /// </summary>
+        public static int[] Phone(int[] src, Rig rig, out float phoneX, out float phoneY, out bool visible)
+        {
+            var px = (int[])src.Clone();
+            int skin, outline, shade;
+            Colors(src, rig, out skin, out outline, out shade);
+            Cut(px, rig.fx0, rig.fx1, rig.fCut, rig.fBottom, outline);
+            Cut(px, rig.ox0, rig.ox1, rig.oCut, rig.oBottom, outline);
+            if (!rig.front)
+            {
+                Forearm(px, rig.elbowX, rig.elbowY, rig.keyX, rig.keyY - 2f, skin, outline, shade);
+                phoneX = rig.keyX; phoneY = rig.keyY - 4f; visible = false;
+                return px;
+            }
+            // 두 손이 가슴 앞 가운데에서 만남 (타자 칠 때 두 손 자리의 가운데, 조금 위)
+            float s = rig.oKeyX >= rig.keyX ? 1f : -1f;
+            float cx = (rig.keyX + rig.oKeyX) * 0.5f, cy = (rig.keyY < rig.oKeyY ? rig.keyY : rig.oKeyY) - 2f;
+            Forearm(px, rig.oElbowX, rig.oElbowY, cx + 2.5f * s, cy, skin, outline, shade);
+            Forearm(px, rig.elbowX, rig.elbowY, cx - 2.5f * s, cy + 1f, skin, outline, shade);
+            phoneX = cx; phoneY = cy - 3f; visible = true;
+            return px;
+        }
+
         /// <summary>물 주기 손 위치 (위에서 센 픽셀, 픽셀 가운데).</summary>
         public static void Hand(Rig rig, int handDX, int handDY, out float x, out float y)
         {

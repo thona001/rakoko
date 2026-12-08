@@ -5,8 +5,8 @@ namespace PhotoIdle
     /// <summary>방송 하루 일정의 단계: 자유 → 방송 준비(30분) → 방송 → 방송 끝나고 컴퓨터 작업 → 자유.</summary>
     public enum StreamPhase { Free, Prep, Live, After }
 
-    /// <summary>방송 끝나고 하는 일: 못다 한 작업 / 라동부(직원들)와 유튜브 영상 컨펌.</summary>
-    public enum AfterWork { Work, Confirm }
+    /// <summary>방송 끝나고 하는 일: 못다 한 작업 / 라동부(직원들)와 유튜브 영상 컨펌 / 팬카페 보기 (컴퓨터나 핸드폰으로).</summary>
+    public enum AfterWork { Work, Confirm, Cafe }
 
     /// <summary>하루 방송 일정 (게임 분, 0년 0일 0시 0분부터).</summary>
     public struct StreamPlan
@@ -14,13 +14,15 @@ namespace PhotoIdle
         public int day;
         public double prep, start, end, afterEnd;
         public AfterWork after;
+        /// <summary>카페 보기를 핸드폰으로 (침대에 누워서, 침대가 없으면 서서). 아니면 컴퓨터로.</summary>
+        public bool cafePhone;
     }
 
     /// <summary>
     /// 라코코의 방송 일정 (게임 시간).
     ///  - 매일 오후 2시 ~ 오후 5시 사이에 방송을 켭니다. 오후 2시에 가까울수록 자주, 늦어도 오후 5시까지.
     ///  - 켜기 30분 전부터 방송 준비.
-    ///  - 방송은 6 ~ 10시간 하고 방종. 방종하고는 1 ~ 2시간 반 동안 못다 한 작업이나 라동부와 영상 컨펌.
+    ///  - 방송은 6 ~ 10시간 하고 방종. 방종하고는 1 ~ 2시간 반 동안 못다 한 작업 / 라동부와 영상 컨펌 / 카페 보기.
     /// 날마다 정해진 씨앗으로 뽑아서 언제 다시 물어봐도 같은 일정 (게임을 껐다 켜도 그대로).
     /// </summary>
     public static class StreamSchedule
@@ -46,7 +48,9 @@ namespace PhotoIdle
             p.prep = p.start - PrepMinutes;
             p.end = p.start + live;
             p.afterEnd = p.end + after;
-            p.after = rng.NextDouble() < 0.5 ? AfterWork.Work : AfterWork.Confirm;
+            double a = rng.NextDouble();
+            p.after = a < 1 / 3.0 ? AfterWork.Work : a < 2 / 3.0 ? AfterWork.Confirm : AfterWork.Cafe;
+            p.cafePhone = rng.NextDouble() < 0.5;
             return p;
         }
 

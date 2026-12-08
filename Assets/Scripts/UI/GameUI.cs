@@ -441,7 +441,8 @@ namespace PhotoIdle
             var phase = StreamSchedule.PhaseAt(now, out var plan);
             string state = phase == StreamPhase.Live ? " <color=#E54B5B>방송 중</color>"
                          : phase == StreamPhase.Prep ? " <color=#C9783A>방송 준비</color>"
-                         : phase == StreamPhase.After ? (plan.after == AfterWork.Work ? " <color=#4C8CC2>작업 중</color>" : " <color=#4C8CC2>영상 컨펌</color>") : "";
+                         : phase == StreamPhase.After ? (plan.after == AfterWork.Work ? " <color=#4C8CC2>작업 중</color>"
+                                                       : plan.after == AfterWork.Confirm ? " <color=#4C8CC2>영상 컨펌</color>" : " <color=#4C8CC2>카페 보기</color>") : "";
             _dateText.text = GameClock.DateText(now) + state;
         }
 
