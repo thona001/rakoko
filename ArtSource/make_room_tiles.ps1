@@ -109,7 +109,7 @@ public static class CatTiles {
   }
 }
 '@
-$art = "C:\Users\guny0\Desktop\유니티\PhotoIdle\Assets\Resources\Art"
+$art = Join-Path (Get-Location) 'Assets\Resources\Art'
 [CatTiles]::Floor("$art\floor_modern.png")
 [CatTiles]::Wall("$art\wall_modern.png", 0, 0, 0)
 [CatTiles]::Wall("$art\wall_modern_base.png", 1, 0, 0)

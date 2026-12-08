@@ -243,7 +243,7 @@ public static class HeroWalkMaker3 {
   }
 }
 '@
-$dir = "C:\Users\guny0\Desktop\유니티\PhotoIdle\Assets\Resources\Art\Hero"
+$dir = Join-Path (Get-Location) 'Assets\Resources\Art\Hero'
 $lift = 4    # 다리를 끝까지 들 때 올라가는 픽셀 (반 동작은 절반)
 $swing = 4   # 손끝이 끝까지 흔들릴 때 옆으로 가는 픽셀 (반 동작은 절반)
 $bob = 2     # 어깨·가슴이 끝까지 올라가는 픽셀 (발이 닿을 때는 1px 내려감)

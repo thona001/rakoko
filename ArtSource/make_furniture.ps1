@@ -307,7 +307,7 @@ public class IsoFurn {
   }
 }
 '@
-$art = "C:\Users\guny0\Desktop\유니티\PhotoIdle\Assets\Resources\Art"
+$art = Join-Path (Get-Location) 'Assets\Resources\Art'
 $chin = [IsoFurn]::Bed("$art\bed.png", $false)
 [void][IsoFurn]::Bed("$art\bed_blanket.png", $true)
 [IsoFurn]::Desk("$art\desk.png")

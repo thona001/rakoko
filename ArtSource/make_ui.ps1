@@ -230,7 +230,7 @@ public static class UiArt {
   }
 }
 '@
-$ui = "C:\Users\guny0\Desktop\유니티\PhotoIdle\Assets\Resources\Art\UI"
+$ui = Join-Path (Get-Location) 'Assets\Resources\Art\UI'
 New-Item -ItemType Directory -Force $ui | Out-Null
 # 크림 종이 판 (HUD, 창)
 [UiArt]::Panel("$ui\panel.png", 16, 18, [UiArt]::Navy, [UiArt]::Cream, [UiArt]::White, [UiArt]::Beige, [UiArt]::Beige2, 2, 0)
