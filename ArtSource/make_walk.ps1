@@ -136,8 +136,10 @@ public static class HeroWalkMaker3 {
 
   // idle=true 면 걷기 대신 숨쉬기 프레임(idle_{방향}_{번호}.png)을 만듭니다. 다리·팔은 움직이지 않습니다.
   // eyes 가 있으면 눈 감은 그림으로 만들어 이름에 blink_ 를 붙입니다 (idle_blink_{방향}_{번호}.png, walk_blink_...).
+  // chest: 가슴 상자 {x0,x1,y0,y1} (null 이면 없음, 뒷모습). 상자 안의 옷(살색 빼고)은 몸통보다 한 프레임 늦게,
+  // 몸통과 1px 넘게 벌어지지 않게 따라옵니다 → 몸이 오르내릴 때 가슴이 살짝 출렁여 생동감
   public static void Make(string dir, string d, int[] legA, int[] legB, int[] armA, int[] armB, int forward,
-                          int lift, int swing, int bob, int sway, int neck, int[] hair, int[] backHair, bool idle, int[] eyes) {
+                          int lift, int swing, int bob, int sway, int neck, int[] hair, int[] backHair, bool idle, int[] eyes, int[] chest) {
     var src = new Bitmap(dir + "\\" + d + ".png");
     int W = src.Width, H = src.Height;
     var px = new Color[W, H];
@@ -187,6 +189,19 @@ public static class HeroWalkMaker3 {
       for (int y = neck; y < bodyTop; y++) for (int x = 0; x < W; x++) if (basePx[x, y].A > 0) set(x, y + ty, basePx[x, y]);
       // 머리가 몸통보다 더 올라가면 목 부분 틈을 몸통 첫 줄로 채움
       for (int y = neck + hy; y < neck + ty; y++) for (int x = 0; x < W; x++) if (basePx[x, neck].A > 0) set(x, y, basePx[x, neck]);
+
+      // 2-1) 가슴: 몸통 위에 한 프레임 늦은 높이로 다시 그림 (몸통과 차이는 1px 까지)
+      if (chest != null) {
+        int prev = idle ? Breath[(f - 1 + frames) % frames] : TorsoY(f - 1, bob);
+        int cy = ty + Math.Max(-1, Math.Min(1, prev - ty));
+        if (cy != ty)
+          for (int y = chest[2]; y <= chest[3]; y++)
+            for (int x = chest[0]; x <= chest[1]; x++) {
+              var c = basePx[x, y];
+              if (c.A == 0 || (c.R >= 0xD0 && c.G >= 0x90 && c.R > c.B)) continue;   // 살색(팔·손)은 몸통과 같이
+              set(x, y + cy, c);
+            }
+      }
 
       // 3) 머리 (몸통 위에 그림)
       for (int y = 0; y < neck; y++) for (int x = 0; x < W; x++) if (basePx[x, y].A > 0) set(x, y + hy, basePx[x, y]);
@@ -242,10 +257,13 @@ foreach ($mode in 'walk', 'idle', 'blink', 'walkblink') {
   $closed = $mode -eq 'blink' -or $mode -eq 'walkblink'
   $sw = $(if ($closed) { $eyesSW } else { $null })
   $se = $(if ($closed) { $eyesSE } else { $null })
+# 가슴 상자: 옷깃 아래 ~ 치마 위 블라우스 (x0,x1,y0,y1). 남동은 남서를 좌우로 뒤집은 숫자 (x → 79 - x)
+$chestSW = @(23, 39, 61, 71)
+$chestSE = @(40, 56, 61, 71)
 #                                       다리 A           다리 B           팔 A             팔 B            앞쪽                        목   양옆 머리카락 상자 (x0,x1,y0,y1 ...)        등 뒤 머리카락 상자
-[HeroWalkMaker3]::Make($dir, 'south-west', @(25,34,88,95), @(35,44,89,97), @(40,49,62,79), @(19,27,68,76), -1, $lift, $swing, $bob, $sway, 57, @(56,72,38,76, 4,19,50,68),                $null,          $idle, $sw)
-[HeroWalkMaker3]::Make($dir, 'south-east', @(45,54,88,95), @(35,44,89,97), @(30,39,62,79), @(52,60,68,76),  1, $lift, $swing, $bob, $sway, 57, @(62,79,54,76, 28,34,53,64),                $null,          $idle, $se)   # 기본 그림(남서)을 좌우로 뒤집은 숫자
+[HeroWalkMaker3]::Make($dir, 'south-west', @(25,34,88,95), @(35,44,89,97), @(40,49,62,79), @(19,27,68,76), -1, $lift, $swing, $bob, $sway, 57, @(56,72,38,76, 4,19,50,68),                $null,          $idle, $sw, $chestSW)
+[HeroWalkMaker3]::Make($dir, 'south-east', @(45,54,88,95), @(35,44,89,97), @(30,39,62,79), @(52,60,68,76),  1, $lift, $swing, $bob, $sway, 57, @(62,79,54,76, 28,34,53,64),                $null,          $idle, $se, $chestSE)   # 기본 그림(남서)을 좌우로 뒤집은 숫자
   if ($closed) { continue }   # 뒷모습은 눈이 안 보임
-[HeroWalkMaker3]::Make($dir, 'north-east', @(37,43,83,90), @(44,52,87,94), @(47,58,58,78), @(33,37,62,70),  1, $lift, $swing, $bob, $sway, 58, @(6,21,40,75, 22,31,56,70, 60,72,46,64),  $null,          $idle, $null)
-[HeroWalkMaker3]::Make($dir, 'north-west', @(30,38,82,90), @(39,48,82,89), @(23,31,60,72), @(47,55,60,69), -1, $lift, $swing, $bob, $sway, 57, @(10,23,40,72, 56,66,48,64),               @(29,42,56,80), $idle, $null)
+[HeroWalkMaker3]::Make($dir, 'north-east', @(37,43,83,90), @(44,52,87,94), @(47,58,58,78), @(33,37,62,70),  1, $lift, $swing, $bob, $sway, 58, @(6,21,40,75, 22,31,56,70, 60,72,46,64),  $null,          $idle, $null, $null)
+[HeroWalkMaker3]::Make($dir, 'north-west', @(30,38,82,90), @(39,48,82,89), @(23,31,60,72), @(47,55,60,69), -1, $lift, $swing, $bob, $sway, 57, @(10,23,40,72, 56,66,48,64),               @(29,42,56,80), $idle, $null, $null)
 }
