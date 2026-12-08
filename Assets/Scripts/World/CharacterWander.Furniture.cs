@@ -568,9 +568,11 @@ namespace PhotoIdle
             {
                 // 방석 위, 등받이 뒤. 폴짝 오르내리는 동안은 서 있는 자리 기준 (의자 앞에 있으면 앞에)
                 body.sortingOrder = _seatHop ? Mathf.Max(_seat.seatOrder, IsoRoom.SortOrder(transform.position.y)) : _seat.seatOrder;
-                var s = sprites.Breathing(_seat.faceDir, 0f, Blinking()); // 앉아 있는 동안은 가만히 (눈만 깜빡)
+                // 다 앉았으면 앉은 그림 (치마가 방석에 퍼지고 종아리를 앞으로 늘어뜨림), 앉는 중에는 다리를 조금씩 접은 그림
+                var sit = _seatK >= 1f ? sprites.Sitting(_seat.faceDir) : null;
+                var s = sit != null ? sit : sprites.Breathing(_seat.faceDir, 0f, Blinking()); // 앉아 있는 동안은 가만히 (눈만 깜빡)
                 if (_typing) s = ArmFrame(s, _seat.faceDir, HeroArms.Pose.Type, _keyVariant);
-                body.sprite = Seated(s, Mathf.RoundToInt(SeatCutPx * _seatK));
+                body.sprite = sit != null ? s : Seated(s, Mathf.RoundToInt(SeatCutPx * _seatK));
                 return true;
             }
             if ((_typing || _watering) && sprites != null) // 의자 없이 서서 컴퓨터 / 물 주기

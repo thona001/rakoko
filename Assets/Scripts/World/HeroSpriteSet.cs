@@ -18,6 +18,7 @@ namespace PhotoIdle
         readonly Dictionary<string, Sprite[]> _breath = new Dictionary<string, Sprite[]>();
         readonly Dictionary<string, Sprite[]> _breathClosed = new Dictionary<string, Sprite[]>(); // 눈 감은 숨쉬기
         readonly Dictionary<string, Sprite[]> _walkClosed = new Dictionary<string, Sprite[]>();   // 눈 감은 걷기
+        readonly Dictionary<string, Sprite> _sit = new Dictionary<string, Sprite>();          // 의자에 앉은 그림 (ArtSource/make_sit.ps1)
 
         /// <summary>
         /// 주인공 그림의 1유닛당 픽셀 수. 64면 방(32)보다 2배 촘촘하게, 즉 절반 크기로 그려서
@@ -51,6 +52,10 @@ namespace PhotoIdle
                 if (walk.Length > 0) set._walk[d] = walk;
                 var walkClosed = LoadFrames(folder, $"walk_blink_{d}", pivot);
                 if (walkClosed.Length == walk.Length && walkClosed.Length > 0) set._walkClosed[d] = walkClosed;
+                // 의자에 앉은 그림: 서 있는 그림과 같은 피벗 (윗몸이 같은 자리, 몸을 내리는 건 게임 코드)
+                if (Resources.Load<Texture2D>($"Art/{folder}/sit_{d}") != null)
+                    set._sit[d] = Art.Load($"{folder}/sit_{d}", pivot, HeroPPU);
+
                 var breath = LoadFrames(folder, $"idle_{d}", pivot);
                 if (breath.Length > 0) set._breath[d] = breath;
                 var closed = LoadFrames(folder, $"idle_blink_{d}", pivot);
@@ -96,6 +101,9 @@ namespace PhotoIdle
             }
             return frames.ToArray();
         }
+
+        /// <summary>의자에 앉은 그림 (뒷모습 북동·북서만). 없으면 null.</summary>
+        public Sprite Sitting(string dir) => _sit.TryGetValue(dir, out var s) ? s : null;
 
         public Sprite Idle(string dir) =>
             _idle.TryGetValue(dir, out var s) ? s : _idle.TryGetValue(FrontDir, out s) ? s : null;
