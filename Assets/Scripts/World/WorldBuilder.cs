@@ -327,8 +327,9 @@ namespace PhotoIdle
         // 침대 그림(bed.png)에서 잘 때 턱이 놓일 픽셀 (왼쪽 위 기준).
         // make_furniture.ps1 이 알려 주는 이불 윗단 가운데 (56, 38) 에서 얼굴이 이불에 덜 묻히게 조금 위·오른쪽으로
         static readonly Vector2 BedPillowPx = new Vector2(58f, 33f);
-        // 뒷모습 침대 (bed_back.png): 베개가 카메라 쪽. 머리는 베개 가운데 (35, 44), 이불 볼록함은 이불 윗단 (40, 42) 에서 시작
-        static readonly Vector2 BedBackHeadPx = new Vector2(35f, 44f);
+        // 뒷모습 침대 (bed_back.png): 베개가 카메라 쪽. 누운 머리의 목은 이불 윗단 (40, 42) 에 두고 머리는 머리판 쪽으로 누움
+        // (머리판 뒤라 머리카락만 살짝 보임). 이불 볼록함도 같은 자리에서 시작
+        static readonly Vector2 BedBackHeadPx = new Vector2(40f, 42f);
         static readonly Vector2 BedBackChinPx = new Vector2(40f, 42f);
 
         // 침대가 없을 때 졸러 가는 신문지 자리 (작은 방에서는 안쪽으로)

@@ -65,7 +65,7 @@ namespace PhotoIdle
             return set;
         }
 
-        // ─── 침대에서 잘 때: 눈 감은 숨쉬기 프레임의 머리 부분만 잘라 씁니다 (몸은 이불 아래) ───
+        // ─── 침대에서 잘 때: 누운 머리 그림 (없으면 눈 감은 숨쉬기 프레임의 머리 부분만 잘라 씀). 몸은 이불 아래 ───
         // 원본(80x100, south-west)에서 위 59줄 (턱 바로 아래까지), 턱 = (39, 위에서 55줄)
         const int SleepCropRows = 59;
         const float SleepChinX = 39f, SleepChinRowFromTop = 55f;
@@ -74,11 +74,23 @@ namespace PhotoIdle
         const float SleepBackChinX = 41f, SleepBackChinRowFromTop = 53f;
         Sprite[] _sleep, _sleepBack;
 
+        // 누운 머리 (ArtSource/make_sleep.ps1): 정수리가 침대 머리판 쪽으로 눕혀 돌린 그림. 피벗 = 턱 (왼쪽 아래 기준 픽셀)
+        //  sleep.png (90x101): 턱 = 위에서 (20, 63) → 아래에서 (20, 38)
+        //  sleep_back.png (85x98): 목 = 위에서 (67, 35) → 아래에서 (67, 63)
+        static readonly Vector2 SleepPivot = new Vector2(20f, 38f);
+        static readonly Vector2 SleepBackPivot = new Vector2(67f, 63f);
+
         void MakeSleepFrames()
         {
-            if (_breathClosed.TryGetValue(FrontDir, out var src) || _breath.TryGetValue(FrontDir, out src))
+            // 누운 머리 그림이 있으면 그것을, 없으면 서 있는 머리를 잘라 씁니다
+            var lying = Art.Load("Hero/sleep", SleepPivot, HeroPPU);
+            if (lying != null) _sleep = new[] { lying };
+            else if (_breathClosed.TryGetValue(FrontDir, out var src) || _breath.TryGetValue(FrontDir, out src))
                 _sleep = CropHeads(src, SleepCropRows, SleepChinX, SleepChinRowFromTop, "sleep_");
-            if (_breath.TryGetValue("north-east", out var back))
+
+            var lyingBack = Art.Load("Hero/sleep_back", SleepBackPivot, HeroPPU);
+            if (lyingBack != null) _sleepBack = new[] { lyingBack };
+            else if (_breath.TryGetValue("north-east", out var back))
                 _sleepBack = CropHeads(back, SleepBackCropRows, SleepBackChinX, SleepBackChinRowFromTop, "sleep_back_");
         }
 

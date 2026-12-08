@@ -90,26 +90,46 @@ public static class HeroWalkMaker3 {
   static readonly Color LashColor = Color.FromArgb(255, 0x08, 0x0D, 0x17);
 
   // 눈 감기: eyes = {x0,x1,y0,y1,감은 눈 선의 줄, ...}. 상자 안의 눈 픽셀(머리카락·피부가 아닌 것)을 피부색으로 덮고
-  // 아래쪽에 양 끝이 1px 올라간 속눈썹 선(‿)을 그립니다.
+  // 양 끝이 1px 올라간 속눈썹 선(‿)을 그립니다.
+  // 비스듬한 얼굴(남서·남동)은 두 눈 높이가 다르니, 두 감은 눈 선이 같은 기울기(두 눈 가운데를 잇는 선)를 따라가게 그려서
+  // 눈이 따로 놀지 않게 합니다.
   static void CloseEyes(Color[,] px, int[] eyes) {
-    for (int e = 0; e + 4 < eyes.Length; e += 5) {
-      int x0 = eyes[e], x1 = eyes[e + 1], y0 = eyes[e + 2], y1 = eyes[e + 3], yl = eyes[e + 4];
-      int lx0 = int.MaxValue, lx1 = int.MinValue;   // 실제 눈이 있던 가로 범위
+    int n = eyes.Length / 5;
+    var lx0 = new int[n]; var lx1 = new int[n];   // 실제 눈이 있던 가로 범위
+    for (int i = 0; i < n; i++) {
+      int e = i * 5, x0 = eyes[e], x1 = eyes[e + 1], y0 = eyes[e + 2], y1 = eyes[e + 3], yl = eyes[e + 4];
+      lx0[i] = int.MaxValue; lx1[i] = int.MinValue;
       for (int y = y0; y <= y1; y++)
         for (int x = x0; x <= x1; x++) {
           var c = px[x, y];
           int rgb = (c.R << 16) | (c.G << 8) | c.B;
           bool darkHair = rgb == 0x242739 || rgb == 0x1D1F2F || rgb == 0x202741;   // 앞머리 (라벤더는 눈동자에도 쓰여서 빼지 않음)
-          if (c.A == 0 || darkHair) continue;
+          if (c.A == 0 || (darkHair && yl >= 0)) continue;   // yl < 0 인 상자: 머리카락 색으로 칠한 눈 테두리라 같이 지움 (선은 안 그림)
           bool skinLike = c.R >= 0xE0 && c.G >= 0x90 && c.R - c.G >= 0x10;   // 분홍빛 피부·볼터치는 그대로 (흰 하이라이트는 덮음)
           if (skinLike) continue;
           px[x, y] = SkinColor;
-          if (y >= yl - 2 && y <= yl + 2) { lx0 = Math.Min(lx0, x); lx1 = Math.Max(lx1, x); }
+          if (y >= yl - 2 && y <= yl + 2) { lx0[i] = Math.Min(lx0[i], x); lx1[i] = Math.Max(lx1[i], x); }
         }
-      if (lx0 > lx1) continue;
-      for (int x = lx0; x <= lx1; x++) {
-        bool end = x == lx0 || x == lx1;
-        px[x, end ? yl - 1 : yl] = LashColor;
+    }
+    // 두 눈 가운데를 잇는 기울기 (눈이 하나면 수평)
+    double slope = 0;
+    if (n >= 2 && lx0[0] <= lx1[0] && lx0[1] <= lx1[1]) {
+      double c0 = (lx0[0] + lx1[0]) / 2.0, c1 = (lx0[1] + lx1[1]) / 2.0;
+      if (Math.Abs(c1 - c0) > 1) slope = (eyes[9] - eyes[4]) / (c1 - c0);
+    }
+    for (int i = 0; i < n; i++) {
+      if (lx0[i] > lx1[i] || eyes[i * 5 + 4] < 0) continue;
+      int yl = eyes[i * 5 + 4];
+      double cx = (lx0[i] + lx1[i]) / 2.0;
+      int prevY = int.MinValue;
+      for (int x = lx0[i]; x <= lx1[i]; x++) {
+        bool end = x == lx0[i] || x == lx1[i];
+        int y = yl + (int)Math.Round(slope * (x - cx), MidpointRounding.AwayFromZero) - (end ? 1 : 0);
+        px[x, y] = LashColor;
+        // 기울기 때문에 2줄 이상 건너뛰면 사이를 이어 끊기지 않게
+        if (prevY != int.MinValue && Math.Abs(y - prevY) > 1)
+          for (int gy = Math.Min(y, prevY) + 1; gy < Math.Max(y, prevY); gy++) px[x, gy] = LashColor;
+        prevY = y;
       }
     }
   }
@@ -213,9 +233,9 @@ $bob = 2     # 어깨·가슴이 끝까지 올라가는 픽셀 (발이 닿을 �
 $sway = 2    # 머리카락 끝이 옆으로 흔들리는 픽셀
 Get-ChildItem $dir -Filter 'walk_*.png' | Remove-Item   # 프레임 수가 바뀌어도 예전 프레임이 남지 않게
 Get-ChildItem $dir -Filter 'idle_*.png' | Remove-Item
-# 눈 상자: x0,x1,y0,y1,감은 눈 선의 줄 (뒷모습은 눈이 안 보여서 없음)
+# 눈 상자: x0,x1,y0,y1,감은 눈 선의 줄 (뒷모습은 눈이 안 보여서 없음). 먼 눈, 가까운 눈 순서 (두 선이 같은 기울기)
 $eyesSW = @(16,26,37,46,43,  35,46,41,49,47)
-$eyesSE = @(53,63,37,46,43,  33,44,41,49,47)
+$eyesSE = @(53,63,37,46,43,  33,44,41,49,47,  36,37,44,49,-1)   # 셋째: 머리카락 색으로 칠한 가까운 눈 왼쪽 아래 테두리
 # 걷기 → 숨쉬기 → 숨쉬기(눈 감음) → 걷기(눈 감음)
 foreach ($mode in 'walk', 'idle', 'blink', 'walkblink') {
   $idle = $mode -eq 'idle' -or $mode -eq 'blink'
