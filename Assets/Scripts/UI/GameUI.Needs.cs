@@ -3,85 +3,90 @@ using UnityEngine.UI;
 
 namespace PhotoIdle
 {
-    /// <summary>왼쪽 아래: 라코코의 배고픔·목마름 게이지. 상점 '음식' 탭에서 사 먹으면 채워집니다.</summary>
+    /// <summary>
+    /// 왼쪽 아래: 라코코의 배고픔·목마름 게이지. 글자 없이 그림으로 — 주황 위장과 파란 물방울이 아래에서부터 얼마나 찼는지.
+    /// 그림: Art/UI/need_stomach(_fill).png, need_drop(_fill).png (ArtSource/make_need_icons.ps1).
+    /// 상점 '음식' 탭에서 사 먹으면 채워집니다.
+    /// </summary>
     public partial class GameUI
     {
         class Gauge
         {
-            public RectTransform fill;
-            public Image fillImg, shine;
-            public Text value;
-            public Color color;
+            public Image fill;
+            public int height, innerTop, innerBottom;   // 채운 그림의 세로 픽셀 수와 속(채워지는 곳)의 위·아래 줄 (위에서 센)
         }
 
         Gauge _hungerGauge, _thirstGauge;
 
-        static readonly Color HungerColor = new Color32(0xF2, 0xA0, 0x5C, 0xFF);   // 주황 (밥)
-        static readonly Color ThirstColor = new Color32(0x6F, 0xB4, 0xE8, 0xFF);   // 하늘 (물)
-        static readonly Color LowColor = new Color32(0xE0, 0x6A, 0x6A, 0xFF);      // 얼마 안 남았을 때
-        const float LowNeed = 25f;
-
         void BuildNeedsGauges()
         {
             var panel = NewRect("NeedsPanel", _hudLayer);
-            Place(panel, new Vector2(0, 0), new Vector2(0, 0), new Vector2(28, 32), new Vector2(340, 156));
+            Place(panel, new Vector2(0, 0), new Vector2(0, 0), new Vector2(28, 32), new Vector2(248, 152));
             AddPanel(panel);
-            _hungerGauge = AddGauge(panel, "배고픔", -22, HungerColor);
-            _thirstGauge = AddGauge(panel, "목마름", -82, ThirstColor);
+            _hungerGauge = AddGauge(panel, "need_stomach", new Vector2(70, 82));
+            _thirstGauge = AddGauge(panel, "need_drop", new Vector2(176, 82));
         }
 
-        /// <summary>이름 + 도트 막대(파인 홈 안에 색 채움) + 숫자.</summary>
-        Gauge AddGauge(RectTransform parent, string label, float y, Color color)
+        /// <summary>빈 그릇 그림 위에 속을 채운 그림을 겹치고, 채운 그림은 아래에서부터 게이지만큼만 보여 줍니다.</summary>
+        Gauge AddGauge(RectTransform parent, string name, Vector2 center)
         {
-            var g = new Gauge { color = color };
-            var name = AddText(parent, label, label, 28, TextAnchor.MiddleLeft, TextDark);
-            Place(name.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(22, y), new Vector2(100, 52));
+            var g = new Gauge();
+            var empty = UISkin.Get(name);
+            var full = UISkin.Get(name + "_fill");
+            if (empty == null || full == null) return null;
+            Vector2 size = empty.rect.size * UISkin.PixelScale;
 
-            float px = UISkin.PixelScale;
-            var track = NewRect("Track", parent);
-            Place(track, new Vector2(0, 1), new Vector2(0, 1), new Vector2(116, y - 8), new Vector2(150, 36));
-            UISkin.Sliced(track.gameObject, "slider_track").raycastTarget = false;
+            var bg = NewRect(name, parent);
+            Place(bg, new Vector2(0, 0), new Vector2(0.5f, 0.5f), center, size);
+            var bgImg = bg.gameObject.AddComponent<Image>();
+            bgImg.sprite = empty;
+            bgImg.raycastTarget = false;
 
-            var area = NewRect("FillArea", track);
-            Inset(area, px, px, px, px);
-            g.fill = NewRect("Fill", area);
-            g.fill.anchorMin = Vector2.zero; g.fill.anchorMax = Vector2.one;
-            g.fill.offsetMin = g.fill.offsetMax = Vector2.zero;
-            g.fillImg = g.fill.gameObject.AddComponent<Image>();
-            g.fillImg.raycastTarget = false;
-            // 윗줄 한 픽셀은 밝게 (도트 광택)
-            var shine = NewRect("Shine", g.fill);
-            shine.anchorMin = new Vector2(0, 1); shine.anchorMax = new Vector2(1, 1); shine.pivot = new Vector2(0.5f, 1);
-            shine.sizeDelta = new Vector2(0, px);
-            g.shine = shine.gameObject.AddComponent<Image>();
-            g.shine.raycastTarget = false;
+            var fill = NewRect(name + "_fill", bg);
+            Stretch(fill);
+            g.fill = fill.gameObject.AddComponent<Image>();
+            g.fill.sprite = full;
+            g.fill.raycastTarget = false;
+            g.fill.type = Image.Type.Filled;
+            g.fill.fillMethod = Image.FillMethod.Vertical;
+            g.fill.fillOrigin = (int)Image.OriginVertical.Bottom;
 
-            g.value = AddText(parent, label + "Value", "", 26, TextAnchor.MiddleRight, TextSoft);
-            Place(g.value.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(262, y), new Vector2(60, 52));
+            // 속이 있는 줄 (채운 그림에서 불투명한 줄)
+            var tex = full.texture;
+            g.height = tex.height;
+            g.innerTop = tex.height; g.innerBottom = -1;
+            if (tex.isReadable)
+            {
+                var px = tex.GetPixels32();
+                for (int y = 0; y < tex.height; y++)
+                    for (int x = 0; x < tex.width; x++)
+                        if (px[y * tex.width + x].a > 0)
+                        {
+                            int fromTop = tex.height - 1 - y;
+                            g.innerTop = Mathf.Min(g.innerTop, fromTop);
+                            g.innerBottom = Mathf.Max(g.innerBottom, fromTop);
+                        }
+            }
+            if (g.innerBottom < 0) { g.innerTop = 0; g.innerBottom = tex.height - 1; }
             return g;
         }
 
         void RefreshNeeds()
         {
-            if (GM == null || _hungerGauge == null) return;
+            if (GM == null) return;
             SetGauge(_hungerGauge, GM.Hunger);
             SetGauge(_thirstGauge, GM.Thirst);
         }
 
+        /// <summary>속을 한 줄(도트 1픽셀) 단위로 채웁니다: 조금이라도 남아 있으면 맨 아래 한 줄은 보이게.</summary>
         static void SetGauge(Gauge g, float v)
         {
+            if (g == null) return;
             float k = Mathf.Clamp01(v / GameManager.NeedMax);
-            // 막대 길이는 한 칸(도트 1픽셀 = UI 4) 단위로 끊어서 도트가 반쪽 나지 않게
-            float width = ((RectTransform)g.fill.parent).rect.width;
-            float steps = Mathf.Max(1f, Mathf.Floor(width / UISkin.PixelScale));
-            k = Mathf.Ceil(k * steps) / steps;
-            g.fill.anchorMax = new Vector2(k, 1);
-            g.fill.gameObject.SetActive(k > 0f);
-            var c = v < LowNeed ? LowColor : g.color;
-            g.fillImg.color = c;
-            g.shine.color = Color.Lerp(c, Color.white, 0.45f);
-            g.value.text = Mathf.CeilToInt(v).ToString();
-            g.value.color = v < LowNeed ? LowColor : TextSoft;
+            int rows = g.innerBottom - g.innerTop + 1;
+            int filled = Mathf.CeilToInt(k * rows);
+            int below = g.height - 1 - g.innerBottom;   // 속 아래 (테두리) 줄
+            g.fill.fillAmount = filled <= 0 ? 0f : (below + filled) / (float)g.height;
         }
     }
 }
