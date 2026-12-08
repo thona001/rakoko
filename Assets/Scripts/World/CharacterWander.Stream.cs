@@ -248,7 +248,7 @@ namespace PhotoIdle
             _dozing = false;
             _breathRate = 1f;
             transform.position = bed.headPos;
-            bed.SetOccupied(true);
+            bed.SetOccupied(true, phone: true);
             AudioManager.Play(Sfx.Tick, 0.5f);
             yield return PhoneLoop(cafe);
             WakeUp();

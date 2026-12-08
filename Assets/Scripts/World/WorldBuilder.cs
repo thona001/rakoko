@@ -821,6 +821,11 @@ namespace PhotoIdle
                 : Bed.MakeMoundFrames(Art.Load("bed_blanket", pivotPx), BedPillowPx, false);
             var blanketSprite = blanketFrames[0];
             if (blanketSprite != null) bed.blanketFrames = blanketFrames;
+            // 누워서 핸드폰 볼 때 (앞모습 침대): 이불 밖으로 꺼낸 팔 자리가 살짝 들린 이불.
+            // 핸드폰 보는 얼굴은 카메라 쪽(침대 앞쪽)을 보니 팔도 침대 앞쪽(+1)으로 꺼냄.
+            // 뒷모습 침대는 머리가 머리판 뒤라 팔이 목 옆 이불 끝에서 바로 나옴 (들린 자리 없음)
+            if (blanketSprite != null && !back)
+                bed.phoneFrames = Bed.MakeMoundFrames(Art.Load("bed_blanket", pivotPx), BedPillowPx, false, 1);
             if (blanketSprite != null)
             {
                 var b = NewSprite(bedSr.transform, "Blanket", blanketSprite, bedSr.transform.position);

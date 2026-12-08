@@ -179,8 +179,8 @@ namespace PhotoIdle
                 if (r < 40) yield return WalkTo(room.RandomWalkableCell());
                 else if (r < 55) yield return UseRandomFurniture(); // 컴퓨터·화분·책장… 스스로 쓰기
                 else if (r < 70) yield return Talk();
-                else if (r < 81) yield return Rest();
-                else if (r < 89) { yield return PhoneStanding(false, null); EndActivity(); } // 서서 핸드폰
+                else if (r < 85) yield return Rest();
+                else if (r < 88) { yield return PhoneStanding(false, null); EndActivity(); } // 가끔 서서 핸드폰
                 else yield return Doze();
 
                 yield return new WaitForSeconds(Random.Range(0.3f, 1.2f));
@@ -241,7 +241,7 @@ namespace PhotoIdle
             if (bed != null && sprites != null && sprites.Sleeping(0f) != null)
             {
                 // 가끔은 자지 않고 누워서 핸드폰
-                if (CanPhoneInBed && Random.value < 0.4f) yield return PhoneInBed(false);
+                if (CanPhoneInBed && Random.value < 0.15f) yield return PhoneInBed(false);
                 else yield return SleepInBed();
                 yield break;
             }

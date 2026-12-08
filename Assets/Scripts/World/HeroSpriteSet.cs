@@ -88,7 +88,7 @@ namespace PhotoIdle
         // 누워서 핸드폰 (ArtSource/make_sleep.ps1 → sleep_phone*.png: 눈 뜬 얼굴, 턱 = 자는 그림과 같음,
         //  ArtSource/make_phone.ps1 → bed_phone*.png: 이불 밖으로 꺼낸 팔 + 핸드폰, 피벗 = 턱 / 목)
         Sprite _phoneHead, _phoneHeadFlip, _bedPhone, _bedPhoneFlip, _bedPhoneBack, _bedPhoneBackFlip;
-        static readonly Vector2 BedPhonePivot = new Vector2(30f, 18f), BedPhoneFlipPivot = new Vector2(10f, 18f);
+        static readonly Vector2 BedPhonePivot = new Vector2(8f, 20f), BedPhoneFlipPivot = new Vector2(40f, 20f);
         static readonly Vector2 BedPhoneBackPivot = new Vector2(20f, 12f);
 
         /// <summary>침대에서 핸드폰 볼 때 머리 (앞모습: 눈 뜬 얼굴, 뒷모습: 자는 뒤통수와 같음).</summary>
@@ -107,8 +107,8 @@ namespace PhotoIdle
 
         void MakeSleepFrames()
         {
-            _phoneHead = Art.Load("Hero/sleep_phone", SleepPivot, HeroPPU);
-            _phoneHeadFlip = Art.Load("Hero/sleep_phone_flip", SleepFlipPivot, HeroPPU);
+            _phoneHead = Art.Load("Hero/sleep_phone", new Vector2(32f, 30f), HeroPPU);   // 턱 = 몸 pivot
+            _phoneHeadFlip = Art.Load("Hero/sleep_phone_flip", new Vector2(68f, 30f), HeroPPU);
             _bedPhone = Art.Load("Hero/bed_phone", BedPhonePivot, HeroPPU);
             _bedPhoneFlip = Art.Load("Hero/bed_phone_flip", BedPhoneFlipPivot, HeroPPU);
             _bedPhoneBack = Art.Load("Hero/bed_phone_back", BedPhoneBackPivot, HeroPPU);

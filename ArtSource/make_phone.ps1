@@ -133,11 +133,13 @@ $hero = Join-Path (Get-Location) 'Assets\Resources\Art\Hero'
 $art = Join-Path (Get-Location) 'Assets\Resources\Art'
 [PhoneArt]::HandPhone("$hero\phone.png")
 
-# 앞모습 침대: 몸은 턱에서 화면 왼쪽 아래로 (이불 속). 가슴 쪽 이불 가장자리에서 팔이 나와 위로 → 얼굴 왼쪽 앞에 핸드폰
+# 앞모습 침대: 얼굴은 카메라 쪽(침대 앞쪽)을 봄. 이불 속에서 위팔을 침대 앞쪽으로 뻗어 팔꿈치를 대고
+# (Bed.ArmShoulder → ArmElbow: 그 자리 이불이 살짝 들림), 들린 이불 꼭대기에서 아래팔이 나와 얼굴 옆 앞에 핸드폰.
+# 돌린 침대(flip)는 좌우 거울 (얼굴 옆 = 화면 왼쪽). 침대 앞쪽 = 뒤집지 않은 침대에선 화면 오른쪽
 #                              파일                    뒤집기  가로 세로 턱x 턱y   팔꿈치(턱 기준)  손(턱 기준)
-$f  = [PhoneArt]::BedArm("$hero\bed_phone.png",      $false, 40, 40, 30, 22, -15, 10,         -9, -2)
-$ff = [PhoneArt]::BedArm("$hero\bed_phone_flip.png", $true,  40, 40, 30, 22, -15, 10,         -9, -2)
-# 뒷모습 침대: 머리는 머리판 뒤(카메라 쪽), 몸은 목에서 화면 오른쪽 위로. 가슴 쪽에서 팔이 나와 위로
+$f  = [PhoneArt]::BedArm("$hero\bed_phone.png",      $false, 48, 30,  8, 10,  20, 12,          31,  4)
+$ff = [PhoneArt]::BedArm("$hero\bed_phone_flip.png", $true,  48, 30,  8, 10,  20, 12,          31,  4)
+# 뒷모습 침대: 머리는 머리판 뒤(카메라 쪽), 몸은 목에서 화면 오른쪽 위로. 목 옆 이불 끝에서 팔이 나와 머리 위로 핸드폰
 $b  = [PhoneArt]::BedArm("$hero\bed_phone_back.png",      $false, 40, 44, 20, 32, 5, -2,   -3, -14)
 $bf = [PhoneArt]::BedArm("$hero\bed_phone_back_flip.png", $true,  40, 44, 20, 32, 5, -2,   -3, -14)
 $f; $ff; $b; $bf
@@ -146,8 +148,8 @@ if ($preview) {
   $P = { param($r) ($r -split 'pivot \(top-left\) ')[1] -split ', ' | % { [double]$_ } }
   $fp = & $P $f; $ffp = & $P $ff; $bp = & $P $b; $bfp = & $P $bf
   # 턱이 놓이는 침대 픽셀 = WorldBuilder.BedPillowPx (52.5, 35.7) / BedBackHeadPx (40, 42)
-  [PhoneArt]::Preview("$preview\phone_front.png", @("$art\bed.png"), "$hero\sleep_phone.png", 20, 63, "$hero\bed_phone.png", $fp[0], $fp[1], 52.5, 35.7, $false, @("$art\bed_blanket.png"), $false)
-  [PhoneArt]::Preview("$preview\phone_flip.png", @("$art\bed.png"), "$hero\sleep_phone_flip.png", 69, 63, "$hero\bed_phone_flip.png", $ffp[0], $ffp[1], 52.5, 35.7, $true, @("$art\bed_blanket.png"), $false)
+  [PhoneArt]::Preview("$preview\phone_front.png", @("$art\bed.png"), "$hero\sleep_phone.png", 32, 70, "$hero\bed_phone.png", $fp[0], $fp[1], 52.5, 35.7, $false, @("$art\bed_blanket.png"), $false)
+  [PhoneArt]::Preview("$preview\phone_flip.png", @("$art\bed.png"), "$hero\sleep_phone_flip.png", 68, 70, "$hero\bed_phone_flip.png", $ffp[0], $ffp[1], 52.5, 35.7, $true, @("$art\bed_blanket.png"), $false)
   [PhoneArt]::Preview("$preview\phone_back.png", @("$art\bed_back.png", "$art\bed_blanket_back.png"), "$hero\sleep_back.png", 67, 35, "$hero\bed_phone_back.png", $bp[0], $bp[1], 40, 42, $false, @("$art\bed_headboard_back.png"), $true)
   [PhoneArt]::Preview("$preview\phone_back_flip.png", @("$art\bed_back.png", "$art\bed_blanket_back.png"), "$hero\sleep_back_flip.png", 17, 34, "$hero\bed_phone_back_flip.png", $bfp[0], $bfp[1], 40, 42, $true, @("$art\bed_headboard_back.png"), $true)
 }

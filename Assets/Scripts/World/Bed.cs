@@ -29,33 +29,40 @@ namespace PhotoIdle
 
         /// <summary>숨쉬는 이불: 몸통이 조금씩 더 솟은 그림들 (0 = 내쉼 … 끝 = 들이쉼). 없으면 null.</summary>
         public Sprite[] blanketFrames;
+        /// <summary>누워서 핸드폰 볼 때의 이불: 이불 밖으로 꺼낸 팔 자리가 살짝 들린 그림들 (blanketFrames 와 같은 숨 순서). 없으면 null.</summary>
+        public Sprite[] phoneFrames;
+        bool _phone;
+        Sprite[] Frames => _phone && phoneFrames != null ? phoneFrames : blanketFrames;
 
         /// <summary>잘 때 한 번 숨쉬는 데 걸리는 시간 (초).</summary>
         public const float BreathPeriod = 4f;
         /// <summary>들이쉴 때 몸통 이불이 더 솟는 높이 (픽셀): 그림마다 0 … 이 값.</summary>
         static readonly float[] BreathLift = { 0f, 0.7f, 1.4f, 2.1f };
 
-        public void SetOccupied(bool occupied)
+        /// <summary>누움 / 일어남. phone: 누워서 핸드폰 (팔 자리가 들린 이불).</summary>
+        public void SetOccupied(bool occupied, bool phone = false)
         {
+            _phone = occupied && phone;
             if (blanket != null) blanket.enabled = occupied;
             if (headboard != null) headboard.enabled = occupied;
-            if (blanketFrames != null && blanket != null) blanket.sprite = blanketFrames[0];
+            if (Frames != null && blanket != null) blanket.sprite = Frames[0];
         }
 
         /// <summary>자는 동안 매 프레임: 숨에 맞춰 이불이 들썩입니다 (들이쉬고 내쉬는 끝에서 잠깐 머묾).</summary>
         public void Breathe(float time)
         {
-            if (blanket == null || blanketFrames == null || blanketFrames.Length == 0) return;
+            var frames = Frames;
+            if (blanket == null || frames == null || frames.Length == 0) return;
             float k = 0.5f - 0.5f * Mathf.Cos(time / BreathPeriod * 2f * Mathf.PI);   // 0 → 1 → 0
-            int i = Mathf.Clamp(Mathf.RoundToInt(k * (blanketFrames.Length - 1)), 0, blanketFrames.Length - 1);
-            if (blanket.sprite != blanketFrames[i]) blanket.sprite = blanketFrames[i];
+            int i = Mathf.Clamp(Mathf.RoundToInt(k * (frames.Length - 1)), 0, frames.Length - 1);
+            if (blanket.sprite != frames[i]) blanket.sprite = frames[i];
         }
 
-        /// <summary>숨쉬는 이불 그림들 (MakeMound 를 들이쉰 정도마다).</summary>
-        public static Sprite[] MakeMoundFrames(Sprite blanket, Vector2 chinPx, bool reverse = false)
+        /// <summary>숨쉬는 이불 그림들 (MakeMound 를 들이쉰 정도마다). arm: 핸드폰 든 팔 자리가 들린 이불 (+1 침대 앞쪽 / -1 뒤쪽 / 0 없음).</summary>
+        public static Sprite[] MakeMoundFrames(Sprite blanket, Vector2 chinPx, bool reverse = false, int arm = 0)
         {
             var frames = new Sprite[BreathLift.Length];
-            for (int i = 0; i < frames.Length; i++) frames[i] = MakeMound(blanket, chinPx, reverse, BreathLift[i]);
+            for (int i = 0; i < frames.Length; i++) frames[i] = MakeMound(blanket, chinPx, reverse, BreathLift[i], arm);
             return frames;
         }
 
@@ -81,9 +88,15 @@ namespace PhotoIdle
             new Vector4(0.94f, 0.09f, 5.5f, 5.4f),  // 발끝 (이불이 뾰족)
         };
 
+        // 핸드폰 든 팔: 얼굴이 향한 쪽으로 위팔을 뻗어 이불 속에 두고, 팔꿈치에서 아래팔만 이불 밖으로 꺼냄.
+        // 이불 속 위팔(어깨 → 팔꿈치)이 이불을 살짝 들어 올리고, 팔꿈치 쪽이 가장 높음 (팔이 이불을 걸치고 나온 자리).
+        // 팔 그림(bed_phone*.png)은 팔꿈치 꼭대기에서 나옴. 값: (길이 비율 t, 몸 가운데에서 팔 쪽으로 떨어진 픽셀)
+        public static Vector2 ArmShoulder = new Vector2(0.06f, 5f), ArmElbow = new Vector2(0.17f, 13.5f);
+        public static float ArmRadius = 3.2f, ArmHeight = 4.2f;
+
         /// <summary>이불 덮개 그림에서 몸이 누운 자리를 볼록하게 솟게 한 그림. chinPx: 턱 픽셀 (왼쪽 위 기준). reverse: 뒷모습 침대 (머리 → 발이 반대).
         /// breath: 숨을 들이쉬어 몸통이 더 솟는 높이 (픽셀).</summary>
-        public static Sprite MakeMound(Sprite blanket, Vector2 chinPx, bool reverse = false, float breath = 0f)
+        public static Sprite MakeMound(Sprite blanket, Vector2 chinPx, bool reverse = false, float breath = 0f, int arm = 0)
         {
             if (blanket == null || !blanket.texture.isReadable) return blanket;
             var r = blanket.textureRect;
@@ -94,7 +107,7 @@ namespace PhotoIdle
                 for (int x = 0; x < w; x++)
                     src[y * w + x] = all[((int)r.y + y) * blanket.texture.width + (int)r.x + x];
 
-            var outPx = Raise(src, w, h, chinPx, reverse, breath);
+            var outPx = Raise(src, w, h, chinPx, reverse, breath, arm);
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
             tex.SetPixels32(outPx);
             tex.Apply();
@@ -106,7 +119,7 @@ namespace PhotoIdle
         /// <summary>이불(파란 계열) 픽셀만: 발판(나무)은 그대로.</summary>
         static bool IsBlanket(Color32 c) => c.a > 0 && c.b > c.r + 8;
 
-        static float Height(Vector2 p, Vector2 start, Vector2 along, float breath)
+        static float Height(Vector2 p, Vector2 start, Vector2 along, float breath, int arm)
         {
             // 뒷모습 침대(along 이 반대)는 머리가 카메라 쪽이라 목이 안 보이고, 목 덩어리가 뒤통수를 가리니 뺍니다.
             // 몸을 침대 앞쪽으로 옮기는 것도 앞모습 침대만
@@ -126,6 +139,18 @@ namespace PhotoIdle
                 float top = bl.w + (i == 1 ? breath : 0f);   // 숨: 몸통만
                 if (k > 0f) best = Mathf.Max(best, top * Mathf.Sqrt(k));
             }
+            if (arm != 0)
+            {
+                // 위팔: 어깨 → 팔꿈치 선분까지의 거리 (픽셀). arm = +1 침대 앞쪽(+AcrossDir) / -1 뒤쪽
+                float mid = front ? BodyShift : 0f;
+                Vector2 a0 = new Vector2(ArmShoulder.x * BodyLength, mid + arm * ArmShoulder.y);
+                Vector2 a1 = new Vector2(ArmElbow.x * BodyLength, mid + arm * ArmElbow.y), pp = new Vector2(t * BodyLength, s0);
+                Vector2 d = a1 - a0;
+                float f = Mathf.Clamp01(Vector2.Dot(pp - a0, d) / d.sqrMagnitude);
+                float q = Vector2.Distance(pp, a0 + d * f) / ArmRadius;
+                float k = 1f - q * q;
+                if (k > 0f) best = Mathf.Max(best, ArmHeight * (0.65f + 0.35f * f) * Mathf.Sqrt(k));
+            }
             return best;
         }
 
@@ -134,7 +159,7 @@ namespace PhotoIdle
         /// 가까운 볼록한 면이 먼 면을 가리고, 올라간 만큼의 앞면은 조금 어둡게 칠합니다.
         /// src / 결과는 Unity 순서 (아래 줄부터).
         /// </summary>
-        public static Color32[] Raise(Color32[] src, int w, int h, Vector2 chinPx, bool reverse = false, float breath = 0f)
+        public static Color32[] Raise(Color32[] src, int w, int h, Vector2 chinPx, bool reverse = false, float breath = 0f, int arm = 0)
         {
             var dst = (Color32[])src.Clone();
             Vector2 along = reverse ? -AlongDir : AlongDir;
@@ -147,12 +172,12 @@ namespace PhotoIdle
                     var c = src[(h - 1 - yt) * w + x];
                     if (!IsBlanket(c)) continue;
                     var p = new Vector2(x + 0.5f, yt + 0.5f);
-                    float hv = Height(p, start, along, breath);
+                    float hv = Height(p, start, along, breath, arm);
                     hf[yt * w + x] = hv;
                     if (hv <= 0f) continue;
                     // 빛은 왼쪽 위: 오른쪽으로 올라가는 면(왼쪽을 봄)·앞으로 올라가는 면(위를 봄)은 밝게
-                    float gx = Height(p + Vector2.right, start, along, breath) - Height(p - Vector2.right, start, along, breath);
-                    float gy = Height(p + Vector2.up, start, along, breath) - Height(p - Vector2.up, start, along, breath); // 위에서 센 줄: +y = 아래(앞)
+                    float gx = Height(p + Vector2.right, start, along, breath, arm) - Height(p - Vector2.right, start, along, breath, arm);
+                    float gy = Height(p + Vector2.up, start, along, breath, arm) - Height(p - Vector2.up, start, along, breath, arm); // 위에서 센 줄: +y = 아래(앞)
                     float l = gx * 0.6f + gy * 0.2f + 0.1f;
                     tone[yt * w + x] = l > 0.35f ? 1 : l < -0.9f ? -1 : 0;
                 }

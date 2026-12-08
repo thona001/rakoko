@@ -49,7 +49,7 @@ namespace PhotoIdle
             p.end = p.start + live;
             p.afterEnd = p.end + after;
             double a = rng.NextDouble();
-            p.after = a < 1 / 3.0 ? AfterWork.Work : a < 2 / 3.0 ? AfterWork.Confirm : AfterWork.Cafe;
+            p.after = a < 0.45 ? AfterWork.Work : a < 0.85 ? AfterWork.Confirm : AfterWork.Cafe; // 카페 보기는 가끔 (15%)
             p.cafePhone = rng.NextDouble() < 0.5;
             return p;
         }
