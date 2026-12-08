@@ -1,8 +1,10 @@
 namespace PhotoIdle
 {
     /// <summary>
-    /// 주인공 뒷모습(북동·북서) 그림에 팔 자세를 다시 그립니다: 늘어뜨린 아래팔을 지우고,
-    /// 팔꿈치에서 손까지 새 아래팔을 앞쪽(키보드·화분 쪽)으로 뻗어 그립니다.
+    /// 주인공 그림에 팔 자세를 다시 그립니다: 늘어뜨린 아래팔을 지우고, 팔꿈치에서 손까지 새 아래팔을 그립니다.
+    ///  - 뒷모습(북동·북서): 앞쪽(키보드·화분 쪽)으로 뻗은 아래팔 하나 (다른 팔은 몸에 가려짐)
+    ///  - 앞모습(남동·남서, 타자만): 책상이 주인공 앞(카메라 쪽)에 있으니 두 아래팔을 책상 위에 올린 그림을
+    ///    따로 돌려줘서(<c>over</c>) 책상보다 앞에 그리게 합니다.
     /// 픽셀은 ARGB int 배열, 위에서부터 센 줄 (Unity 와 따로 테스트할 수 있게 UnityEngine 을 쓰지 않음).
     /// </summary>
     public static class HeroArms
@@ -12,10 +14,16 @@ namespace PhotoIdle
         /// <summary>한 방향 그림의 팔 정보 (위에서부터 센 픽셀 좌표).</summary>
         public struct Rig
         {
-            public int fx0, fx1, fCut, fBottom;   // 앞으로 뻗을 팔: 지울 영역 x 범위와 지우기 시작 줄, 끝 줄
-            public int ox0, ox1, oCut, oBottom;   // 다른 팔 (타자 칠 때는 이 팔도 앞으로 뻗어 몸에 가려짐)
-            public int elbowX, elbowY;            // 뻗는 팔의 팔꿈치
+            public int fx0, fx1, fCut, fBottom;   // 다시 그릴 (가까운) 팔: 지울 영역 x 범위와 지우기 시작 줄, 끝 줄
+            public int ox0, ox1, oCut, oBottom;   // 다른 팔 (타자 칠 때는 이 팔도 앞으로 뻗음)
+            public float elbowX, elbowY;          // 가까운 팔의 팔꿈치
             public int dirX;                      // 앞쪽이 화면 오른쪽(+1) / 왼쪽(-1)
+            public float keyX, keyY;              // 타자: 가까운 손이 키보드에 놓이는 곳
+            public bool front;                    // 앞모습: 두 아래팔을 책상 위(over)에 그림
+            public float oElbowX, oElbowY;        // 앞모습: 다른 팔의 팔꿈치 (책상 가장자리 위)
+            public float oKeyX, oKeyY;            // 앞모습: 다른 손이 키보드에 놓이는 곳
+            public float edgeX, edgeY, edgeSlope; // 앞모습: 책상 윗면 뒤쪽 모서리 (x 에서의 줄 = edgeY + (x - edgeX) * edgeSlope).
+                                                  // 다른 팔은 이 줄 아래(책상 위)만 그려서 책상 뒤에서 나온 것처럼
         }
 
         public static readonly Rig NorthEast = new Rig
@@ -23,6 +31,7 @@ namespace PhotoIdle
             fx0 = 46, fx1 = 59, fCut = 66, fBottom = 82,
             ox0 = 31, ox1 = 38, oCut = 66, oBottom = 76,
             elbowX = 52, elbowY = 65, dirX = 1,
+            keyX = 58.5f, keyY = 59.5f,
         };
 
         public static readonly Rig NorthWest = new Rig
@@ -30,32 +39,102 @@ namespace PhotoIdle
             fx0 = 21, fx1 = 31, fCut = 65, fBottom = 76,
             ox0 = 45, ox1 = 56, oCut = 64, oBottom = 74,
             elbowX = 27, elbowY = 64, dirX = -1,
+            keyX = 21.5f, keyY = 58.5f,
         };
+
+        /// <summary>남동: 가까운 팔은 화면 왼쪽, 책상은 오른쪽 아래. 손은 허리 앞 책상 위에서 모입니다.</summary>
+        public static readonly Rig SouthEast = new Rig
+        {
+            fx0 = 26, fx1 = 40, fCut = 70, fBottom = 81,
+            ox0 = 51, ox1 = 60, oCut = 66, oBottom = 79,
+            elbowX = 36.5f, elbowY = 69.5f, dirX = 1,
+            keyX = 45.5f, keyY = 72.5f,
+            front = true,
+            oElbowX = 55.5f, oElbowY = 59.5f, oKeyX = 51.5f, oKeyY = 69.5f,
+            edgeX = 45f, edgeY = 65f, edgeSlope = -0.5f,
+        };
+
+        /// <summary>남서: 남동을 좌우로 뒤집은 자리.</summary>
+        public static readonly Rig SouthWest = Mirror(SouthEast);
+
+        static Rig Mirror(Rig r)
+        {
+            return new Rig
+            {
+                fx0 = W - 1 - r.fx1, fx1 = W - 1 - r.fx0, fCut = r.fCut, fBottom = r.fBottom,
+                ox0 = W - 1 - r.ox1, ox1 = W - 1 - r.ox0, oCut = r.oCut, oBottom = r.oBottom,
+                elbowX = W - r.elbowX, elbowY = r.elbowY, dirX = -r.dirX,
+                keyX = W - r.keyX, keyY = r.keyY,
+                front = r.front,
+                oElbowX = W - r.oElbowX, oElbowY = r.oElbowY, oKeyX = W - r.oKeyX, oKeyY = r.oKeyY,
+                edgeX = W - r.edgeX, edgeY = r.edgeY, edgeSlope = -r.edgeSlope,
+            };
+        }
 
         public enum Pose { Type, Water }
 
         /// <summary>
-        /// 자세를 그린 새 픽셀 배열. handDX/handDY: 팔꿈치에서 손까지 (앞쪽 = +X, 위 = -Y).
-        /// pose == Water 면 다른 팔은 그대로 둡니다.
+        /// 물 주기 등: 가까운 팔 하나를 팔꿈치에서 (handDX, handDY) 만큼 뻗은 그림 (앞쪽 = +X, 위 = -Y).
+        /// pose == Type 이면 다른 팔도 지웁니다 (몸에 가려짐).
         /// </summary>
         public static int[] Draw(int[] src, Rig rig, Pose pose, int handDX, int handDY)
         {
             var px = (int[])src.Clone();
-            int skin = SampleSkin(src, rig), outline = SampleOutline(src, rig);
-
+            int skin, outline, shade;
+            Colors(src, rig, out skin, out outline, out shade);
             Cut(px, rig.fx0, rig.fx1, rig.fCut, rig.fBottom, outline);
             if (pose == Pose.Type) Cut(px, rig.ox0, rig.ox1, rig.oCut, rig.oBottom, outline);
-
-            float ex = rig.elbowX, ey = rig.elbowY;
-            float hx = ex + handDX * rig.dirX, hy = ey + handDY;
-            Segment(px, ex, ey, hx, hy, 2.3f, outline);
-            Disc(px, hx, hy, 2.6f, outline);
-            Segment(px, ex, ey, hx, hy, 1.3f, skin);
-            Disc(px, hx, hy, 1.6f, skin);
+            float hx, hy;
+            Hand(rig, handDX, handDY, out hx, out hy);
+            Forearm(px, rig.elbowX, rig.elbowY, hx - 0.5f, hy - 0.5f, skin, outline, shade);
             return px;
         }
 
-        /// <summary>손 위치 (위에서 센 픽셀).</summary>
+        /// <summary>
+        /// 타자 치는 그림. variant: 0·1 = 두 손을 키보드에 올림, 2·3 = 손을 번갈아 살짝 들었다 누름.
+        /// 팔 전체를 휘두르지 않고 손끝만 1~2 픽셀 움직여서 자연스럽게.
+        /// 앞모습이면 over 에 새로 그린 팔만 담아 돌려줍니다 (책상 앞에 겹쳐 그릴 것). 뒷모습은 null.
+        /// </summary>
+        public static int[] Type(int[] src, Rig rig, int variant, out int[] over)
+        {
+            var px = (int[])src.Clone();
+            int skin, outline, shade;
+            Colors(src, rig, out skin, out outline, out shade);
+            Cut(px, rig.fx0, rig.fx1, rig.fCut, rig.fBottom, outline);
+            Cut(px, rig.ox0, rig.ox1, rig.oCut, rig.oBottom, outline);
+            over = null;
+            float hx = rig.keyX, hy = rig.keyY;
+            if (!rig.front)
+            {
+                // 보이는 손 하나: 2 = 살짝 듦, 3 = 옆 키를 누름
+                if (variant == 2) hy -= 1.5f;
+                if (variant == 3) { hx += 0.8f * rig.dirX; hy += 0.4f; }
+                Forearm(px, rig.elbowX, rig.elbowY, hx, hy, skin, outline, shade);
+                return px;
+            }
+
+            // 앞모습: 두 손이 번갈아 (2 = 가까운 손 듦, 3 = 다른 손 듦)
+            float ohx = rig.oKeyX, ohy = rig.oKeyY;
+            if (variant == 2) { hy -= 1.5f; ohy += 0.3f; }
+            if (variant == 3) { ohy -= 1.5f; hy += 0.3f; }
+            over = new int[W * H];
+            // 다른 팔: 몸이 책상에 가려진 쪽이라 책상 위(over)에만, 뒤쪽 모서리 아래로만
+            var far = (int[])px.Clone();
+            Forearm(far, rig.oElbowX, rig.oElbowY, ohx, ohy, skin, outline, shade);
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    int i = y * W + x;
+                    if (far[i] != px[i] && y + 0.5f >= rig.edgeY + (x + 0.5f - rig.edgeX) * rig.edgeSlope) over[i] = far[i];
+                }
+            // 가까운 팔: 몸 그림에도 그리고 (책상 밖으로 보이는 곳), 책상 위로도
+            var before = (int[])px.Clone();
+            Forearm(px, rig.elbowX, rig.elbowY, hx, hy, skin, outline, shade);
+            for (int i = 0; i < px.Length; i++) if (px[i] != before[i]) over[i] = px[i];
+            return px;
+        }
+
+        /// <summary>물 주기 손 위치 (위에서 센 픽셀, 픽셀 가운데).</summary>
         public static void Hand(Rig rig, int handDX, int handDY, out float x, out float y)
         {
             x = rig.elbowX + handDX * rig.dirX + 0.5f;
@@ -68,6 +147,20 @@ namespace PhotoIdle
         static int B(int c) => c & 255;
         static bool IsArm(int c) => A(c) > 0 && R(c) > 90 && R(c) >= B(c);
         static bool IsDark(int c) => A(c) > 0 && R(c) < 80 && G(c) < 80;
+
+        static int Mix(int a, int b, float t)
+        {
+            int r = (int)(R(a) + (R(b) - R(a)) * t), g = (int)(G(a) + (G(b) - G(a)) * t), bl = (int)(B(a) + (B(b) - B(a)) * t);
+            return unchecked((int)0xFF000000) | (r << 16) | (g << 8) | bl;
+        }
+
+        /// <summary>피부(가장 밝은 팔 색), 테두리(가장 어두운 팔 색), 그늘(둘 사이).</summary>
+        static void Colors(int[] src, Rig rig, out int skin, out int outline, out int shade)
+        {
+            skin = SampleSkin(src, rig);
+            outline = SampleOutline(src, rig);
+            shade = Mix(skin, outline, 0.22f);
+        }
 
         static int SampleSkin(int[] px, Rig rig)
         {
@@ -95,6 +188,23 @@ namespace PhotoIdle
                     if (l < bestL) { bestL = l; best = c; }
                 }
             return best;
+        }
+
+        /// <summary>
+        /// 팔꿈치 (ex, ey) 에서 손 (hx, hy) 까지 아래팔과 손: 테두리 → 피부, 아래쪽 가장자리 한 줄은 그늘.
+        /// 손은 팔보다 조금 굵게.
+        /// </summary>
+        static void Forearm(int[] px, float ex, float ey, float hx, float hy, int skin, int outline, int shade)
+        {
+            Segment(px, null, ex, ey, hx, hy, 2.3f, outline);
+            Disc(px, null, hx, hy, 2.6f, outline);
+            var mask = new bool[W * H];
+            Segment(px, mask, ex, ey, hx, hy, 1.3f, skin);
+            Disc(px, mask, hx, hy, 1.6f, skin);
+            for (int y = 0; y < H - 1; y++)
+                for (int x = 0; x < W; x++)
+                    if (mask[y * W + x] && !mask[(y + 1) * W + x] && px[(y + 1) * W + x] == outline)
+                        px[y * W + x] = shade;
         }
 
         /// <summary>줄 cut..bottom 의 팔 픽셀을 지웁니다. 몸통과 겹친 곳은 옆의 옷 색으로 메우고, 잘린 끝에 테두리.</summary>
@@ -127,25 +237,27 @@ namespace PhotoIdle
             }
         }
 
-        static void Disc(int[] px, float cx, float cy, float r, int color)
+        static void Disc(int[] px, bool[] mask, float cx, float cy, float r, int color)
         {
             for (int y = (int)(cy - r - 1); y <= (int)(cy + r + 1); y++)
                 for (int x = (int)(cx - r - 1); x <= (int)(cx + r + 1); x++)
                 {
                     if (x < 0 || y < 0 || x >= W || y >= H) continue;
                     float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
-                    if (dx * dx + dy * dy <= r * r) px[y * W + x] = color;
+                    if (dx * dx + dy * dy > r * r) continue;
+                    px[y * W + x] = color;
+                    if (mask != null) mask[y * W + x] = true;
                 }
         }
 
-        static void Segment(int[] px, float x0, float y0, float x1, float y1, float r, int color)
+        static void Segment(int[] px, bool[] mask, float x0, float y0, float x1, float y1, float r, int color)
         {
             float len = (float)System.Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
             int steps = (int)(len * 2) + 1;
             for (int i = 0; i <= steps; i++)
             {
                 float t = i / (float)steps;
-                Disc(px, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r, color);
+                Disc(px, mask, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r, color);
             }
         }
     }

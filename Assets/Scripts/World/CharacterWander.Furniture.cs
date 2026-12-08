@@ -284,8 +284,10 @@ namespace PhotoIdle
             if (computer)
             {
                 _screen = f.screen;
-                if (_screen == null)
-                    foreach (var o in Furniture.All) if (o.item == "desk") _screen = o.screen;
+                Furniture desk = f.item == "desk" ? f : null;
+                foreach (var o in Furniture.All) if (o.item == "desk" && desk == null) desk = o;
+                if (_screen == null && desk != null) _screen = desk.screen;
+                ResetHands(desk != null ? desk.sr : null);
                 _screen?.SetOn(true);
                 _typing = true;
                 _keyVariant = 0;
@@ -568,6 +570,14 @@ namespace PhotoIdle
         /// <summary>LateUpdate 에서 먼저 처리하는 특별한 자세. true 면 평소 그림 갱신을 건너뜁니다.</summary>
         bool UpdateSpecialPose()
         {
+            Sprite hands = null;
+            bool special = SpecialPose(ref hands);
+            SetHands(hands);
+            return special;
+        }
+
+        bool SpecialPose(ref Sprite hands)
+        {
             if (_held) { UpdateHeld(); return true; }
             if (_seat != null && sprites != null)
             {
@@ -576,7 +586,11 @@ namespace PhotoIdle
                 // 다 앉았으면 앉은 그림 (치마가 방석에 퍼지고 종아리를 앞으로 늘어뜨림), 앉는 중에는 다리를 조금씩 접은 그림
                 var sit = _seatK >= 1f ? sprites.Sitting(_seat.faceDir) : null;
                 var s = sit != null ? sit : sprites.Breathing(_seat.faceDir, 0f, Blinking()); // 앉아 있는 동안은 가만히 (눈만 깜빡)
-                if (_typing) s = ArmFrame(s, _seat.faceDir, HeroArms.Pose.Type, _keyVariant);
+                if (_typing && sit != null)
+                {
+                    hands = HandsFrame(s, _seat.faceDir, _keyVariant);
+                    s = ArmFrame(s, _seat.faceDir, HeroArms.Pose.Type, _keyVariant);
+                }
                 body.sprite = sit != null ? s : Seated(s, Mathf.RoundToInt(SeatCutPx * _seatK));
                 return true;
             }
@@ -584,6 +598,7 @@ namespace PhotoIdle
             {
                 body.sortingOrder = IsoRoom.SortOrder(transform.position.y);
                 var s = sprites.Breathing(_dir, 0f, Blinking()); // 가만히 서서
+                if (_typing) hands = HandsFrame(s, _dir, _keyVariant);
                 body.sprite = _typing ? ArmFrame(s, _dir, HeroArms.Pose.Type, _keyVariant)
                                       : ArmFrame(s, _dir, HeroArms.Pose.Water, 1);
                 return true;
@@ -594,9 +609,10 @@ namespace PhotoIdle
         // ───────── 타자 치기 ─────────
 
         bool _typing, _watering;
-        int _keyVariant;   // 1: 손을 키보드에 올림, 2·3: 손을 들었다 눌렀다
+        int _keyVariant;   // 0·1: 손을 키보드에 올림, 2·3: 손을 번갈아 살짝 들었다 누름
         float _nextKey;
         MonitorScreen _screen;
+        SpriteRenderer _desk; // 쓰는 책상 (앞모습에서 손을 책상 앞에 그릴 때 기준)
 
         /// <summary>컴퓨터 쓰는 동안 매 프레임: 화면이 타자 장면이면 손을 키보드로 뻗어 두드리고, 가끔 쉽니다.</summary>
         void TypeTick()
@@ -617,34 +633,47 @@ namespace PhotoIdle
 
         // ───────── 팔 자세 (HeroArms) ─────────
 
-        /// <summary>자세별 손 위치: 팔꿈치에서 (앞쪽, 위쪽) 픽셀. 타자: 1 = 키보드 위, 2 = 손 듦, 3 = 누름.</summary>
-        static void HandOffset(HeroArms.Pose pose, int variant, out int dx, out int dy)
-        {
-            if (pose == HeroArms.Pose.Water) { dx = 11; dy = -9; return; }
-            dx = variant == 3 ? 11 : 10;
-            dy = variant == 2 ? -8 : variant == 3 ? -4 : -6;
-        }
+        /// <summary>물 주기 손 위치: 팔꿈치에서 (앞쪽, 위쪽) 픽셀.</summary>
+        const int WaterHandDX = 11, WaterHandDY = -9;
 
-        static bool TryRig(string dir, out HeroArms.Rig rig)
+        /// <summary>방향별 팔 정보. 물 주기는 뒷모습만, 타자는 앞모습(책상 앞에 손을 올림)도.</summary>
+        static bool TryRig(string dir, HeroArms.Pose pose, out HeroArms.Rig rig)
         {
             if (dir == "north-east") { rig = HeroArms.NorthEast; return true; }
             if (dir == "north-west") { rig = HeroArms.NorthWest; return true; }
+            if (pose == HeroArms.Pose.Type && dir == "south-east") { rig = HeroArms.SouthEast; return true; }
+            if (pose == HeroArms.Pose.Type && dir == "south-west") { rig = HeroArms.SouthWest; return true; }
             rig = default;
             return false;
         }
 
         static readonly Dictionary<(Sprite, int), Sprite> _armFrames = new Dictionary<(Sprite, int), Sprite>();
+        static readonly Dictionary<(Sprite, int), int[]> _armOver = new Dictionary<(Sprite, int), int[]>(); // 앞모습: 책상 앞에 그릴 팔 (가리기 전)
 
-        /// <summary>뒷모습 그림에 팔을 앞으로 뻗은 자세를 그린 그림 (북동·북서만, 나머지 방향은 그대로).</summary>
+        /// <summary>팔 자세를 그린 몸 그림 (뒷모습: 앞으로 뻗은 팔, 앞모습: 책상으로 뻗은 팔). 팔 정보가 없는 방향은 그대로.</summary>
         static Sprite ArmFrame(Sprite s, string dir, HeroArms.Pose pose, int variant)
         {
-            if (s == null || !TryRig(dir, out var rig)) return s;
+            if (s == null || !TryRig(dir, pose, out var rig)) return s;
             int key = (int)pose * 10 + variant;
             if (_armFrames.TryGetValue((s, key), out var c) && c != null) return c;
-            var r = s.rect;
-            if ((int)r.width != HeroArms.W || (int)r.height != HeroArms.H || !s.texture.isReadable) return s;
+            var px = ReadPixels(s);
+            if (px == null) return s;
 
-            // Color32 (아래에서 센 줄) → ARGB int (위에서 센 줄)
+            int[] over = null;
+            int[] drawn = pose == HeroArms.Pose.Type
+                ? HeroArms.Type(px, rig, variant, out over)
+                : HeroArms.Draw(px, rig, pose, WaterHandDX, WaterHandDY);
+            c = MakeSprite(drawn, s, "_arm" + key);
+            _armFrames[(s, key)] = c;
+            _armOver[(s, key)] = over;
+            return c;
+        }
+
+        /// <summary>주인공 그림 → ARGB int (위에서 센 줄). 크기가 다르거나 읽을 수 없으면 null.</summary>
+        static int[] ReadPixels(Sprite s)
+        {
+            var r = s.rect;
+            if ((int)r.width != HeroArms.W || (int)r.height != HeroArms.H || !s.texture.isReadable) return null;
             var src = s.texture.GetPixels32();
             int tw = s.texture.width;
             var px = new int[HeroArms.W * HeroArms.H];
@@ -654,35 +683,109 @@ namespace PhotoIdle
                     var p = src[((int)r.y + HeroArms.H - 1 - y) * tw + (int)r.x + x];
                     px[y * HeroArms.W + x] = (p.a << 24) | (p.r << 16) | (p.g << 8) | p.b;
                 }
+            return px;
+        }
 
-            HandOffset(pose, variant, out int dx, out int dy);
-            var drawn = HeroArms.Draw(px, rig, pose, dx, dy);
-
+        /// <summary>ARGB int (위에서 센 줄) → 원래 그림과 같은 피벗의 스프라이트.</summary>
+        static Sprite MakeSprite(int[] px, Sprite like, string suffix)
+        {
             var outPx = new Color32[HeroArms.W * HeroArms.H];
             for (int y = 0; y < HeroArms.H; y++)
                 for (int x = 0; x < HeroArms.W; x++)
                 {
-                    int v = drawn[y * HeroArms.W + x];
+                    int v = px[y * HeroArms.W + x];
                     outPx[(HeroArms.H - 1 - y) * HeroArms.W + x] = new Color32((byte)(v >> 16), (byte)(v >> 8), (byte)v, (byte)(v >> 24));
                 }
             var tex = new Texture2D(HeroArms.W, HeroArms.H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
             tex.SetPixels32(outPx);
             tex.Apply(false, true);
-            c = Sprite.Create(tex, new Rect(0, 0, HeroArms.W, HeroArms.H), new Vector2(s.pivot.x / HeroArms.W, s.pivot.y / HeroArms.H), s.pixelsPerUnit, 0, SpriteMeshType.FullRect);
-            c.name = s.name + "_arm" + key;
-            _armFrames[(s, key)] = c;
+            var c = Sprite.Create(tex, new Rect(0, 0, HeroArms.W, HeroArms.H), new Vector2(like.pivot.x / HeroArms.W, like.pivot.y / HeroArms.H), like.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+            c.name = like.name + suffix;
             return c;
+        }
+
+        // ───────── 앞모습 타자: 책상 앞에 겹쳐 그리는 손 ─────────
+        // 앞모습(남동·남서)에서는 책상이 주인공보다 앞(카메라 쪽)이라 몸 그림에 그린 손이 책상에 가려집니다.
+        // 그래서 책상 위로 올린 아래팔과 손만 따로 책상보다 앞에 그립니다. 모니터 뒷면·화분 뒤로 가는 곳은 빼고.
+
+        SpriteRenderer _hands;
+        readonly Dictionary<(Sprite, int), Sprite> _handFrames = new Dictionary<(Sprite, int), Sprite>(); // 이번 책상 자리 기준
+        bool[] _handHidden; // 손을 그리지 않을 주인공 픽셀 (위에서 센 줄)
+
+        /// <summary>책상 뒷모습 그림(desk_back.png, 위에서 센 픽셀)에서 모니터 뒷면과 화분 = 손이 가려지는 곳.</summary>
+        static bool DeskBackHides(float x, float y) => x >= 10f && x <= 46f && y <= 36f + Mathf.Max(0f, x - 22f) * 0.25f;
+
+        /// <summary>새로 책상에 앉을 때: 손 그림을 이 책상 자리에 맞춰 다시 만들게 합니다.</summary>
+        void ResetHands(SpriteRenderer desk)
+        {
+            _desk = desk;
+            _handFrames.Clear();
+            _handHidden = null;
+        }
+
+        Sprite HandsFrame(Sprite s, string dir, int variant)
+        {
+            if (s == null || _desk == null) return null;
+            int key = (int)HeroArms.Pose.Type * 10 + variant;
+            if (_handFrames.TryGetValue((s, key), out var c)) return c;
+            ArmFrame(s, dir, HeroArms.Pose.Type, variant); // 팔 그림과 함께 만들어 둔 원본
+            if (!_armOver.TryGetValue((s, key), out var over) || over == null) { _handFrames[(s, key)] = null; return null; }
+
+            if (_handHidden == null) _handHidden = HandHiddenMask(s);
+            var px = (int[])over.Clone();
+            for (int i = 0; i < px.Length; i++) if (_handHidden[i]) px[i] = 0;
+            c = MakeSprite(px, s, "_hands" + variant);
+            _handFrames[(s, key)] = c;
+            return c;
+        }
+
+        /// <summary>주인공 픽셀마다 책상 그림의 어느 픽셀 위에 놓이는지 보고, 모니터·화분 뒤면 가립니다.</summary>
+        bool[] HandHiddenMask(Sprite s)
+        {
+            var mask = new bool[HeroArms.W * HeroArms.H];
+            var ds = _desk.sprite;
+            if (ds == null || !ds.texture.name.EndsWith("_back")) return mask;
+            for (int y = 0; y < HeroArms.H; y++)
+                for (int x = 0; x < HeroArms.W; x++)
+                {
+                    var w = body.transform.TransformPoint(new Vector3((x + 0.5f - s.pivot.x) / s.pixelsPerUnit, (HeroArms.H - 1 - y + 0.5f - s.pivot.y) / s.pixelsPerUnit, 0f));
+                    var l = _desk.transform.InverseTransformPoint(w);
+                    float dx = l.x * ds.pixelsPerUnit + ds.pivot.x;
+                    float dy = ds.rect.height - (l.y * ds.pixelsPerUnit + ds.pivot.y); // 위에서 센
+                    mask[y * HeroArms.W + x] = DeskBackHides(dx, dy);
+                }
+            return mask;
+        }
+
+        void SetHands(Sprite s)
+        {
+            if (s == null)
+            {
+                if (_hands != null) _hands.enabled = false;
+                return;
+            }
+            if (_hands == null)
+            {
+                _hands = new GameObject("Hands").AddComponent<SpriteRenderer>();
+                _hands.transform.SetParent(body.transform, false);
+            }
+            _hands.sprite = s;
+            _hands.sharedMaterial = body.sharedMaterial; // 방 조명도 몸과 똑같이
+            _hands.color = body.color;
+            _hands.sortingLayerID = body.sortingLayerID;
+            _hands.flipX = body.flipX;
+            _hands.sortingOrder = Mathf.Max(body.sortingOrder, _desk != null ? _desk.sortingOrder + 2 : 0) + 1; // 책상·모니터 화면보다 앞
+            _hands.enabled = true;
         }
 
         /// <summary>물 주는 자세에서 손의 위치 (주인공 발 기준 로컬, 유닛). 북동·북서가 아니면 false.</summary>
         bool WaterHandLocal(string dir, out Vector2 local, out int dirX)
         {
             local = Vector2.zero; dirX = 1;
-            if (sprites == null || !TryRig(dir, out var rig)) return false;
+            if (sprites == null || !TryRig(dir, HeroArms.Pose.Water, out var rig)) return false;
             var s = sprites.Breathing(dir, 0f);
             if (s == null || (int)s.rect.width != HeroArms.W || (int)s.rect.height != HeroArms.H) return false;
-            HandOffset(HeroArms.Pose.Water, 1, out int dx, out int dy);
-            HeroArms.Hand(rig, dx, dy, out float hx, out float hy);
+            HeroArms.Hand(rig, WaterHandDX, WaterHandDY, out float hx, out float hy);
             local = new Vector2(hx - s.pivot.x, (HeroArms.H - hy) - s.pivot.y) / s.pixelsPerUnit;
             dirX = rig.dirX;
             return true;
