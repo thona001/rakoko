@@ -87,6 +87,7 @@ namespace PhotoIdle
         SpriteRenderer _food;
         /// <summary>봉투에서 꺼내 먹는 중인 배달 (먹다가 들려도 먹은 걸로 칩니다).</summary>
         Delivery _eating;
+        int _biteLift;
 
         static Furniture Desk => Furniture.Find("desk");
 
@@ -362,7 +363,12 @@ namespace PhotoIdle
             yield return new WaitForSeconds(0.35f);
 
             // 손으로 가져옴 (가슴 앞)
+            _dir = HeroSpriteSet.FrontDir;
+            _biteLift = 0;
             Vector2 hand = (Vector2)transform.position + new Vector2(0f, HeadHeight * 0.45f);
+            var front = sprites?.Breathing(_dir, 0f);
+            HoldFrame(front, _dir, 0, out var grip);
+            if (grip.HasValue) hand = body.transform.TransformPoint(grip.Value - Vector2.up * (3f / front.pixelsPerUnit));
             for (float t = 0f; t < 0.3f; t += Time.deltaTime)
             {
                 _food.transform.position = SnapPx(Vector2.Lerp(up, hand, t / 0.3f));
@@ -372,7 +378,6 @@ namespace PhotoIdle
             _food.transform.position = SnapPx(hand);
             _eating = bag.data;
             bag.Remove(); // 빈 봉투는 치움
-            _dir = HeroSpriteSet.FrontDir;
 
             // 냠냠 / 꿀꺽: 한 입마다 조금씩 작아짐
             bool drink = food != null && food.IsDrink;
@@ -380,7 +385,13 @@ namespace PhotoIdle
             {
                 GameUI.I?.ShowBubble(transform, drink ? "꿀꺽~" : "냠냠~", 0.9f);
                 AudioManager.Play(Sfx.Tick, 0.5f);
-                yield return Hop(2f, 0.16f);
+                for (float t = 0f; t < 0.48f; t += Time.deltaTime)
+                {
+                    float lift = Mathf.Clamp01(Mathf.Min(t, 0.48f - t) / 0.18f);
+                    _biteLift = Mathf.RoundToInt(lift * 8f);
+                    yield return null;
+                }
+                _biteLift = 0;
                 float s = 1f - (bite + 1) * 0.25f;
                 if (_food != null) _food.transform.localScale = new Vector3(s, s, 1f);
                 yield return new WaitForSeconds(0.55f);

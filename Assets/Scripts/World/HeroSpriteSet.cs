@@ -20,6 +20,8 @@ namespace PhotoIdle
         readonly Dictionary<string, Sprite[]> _walkClosed = new Dictionary<string, Sprite[]>();   // 눈 감은 걷기
         readonly Dictionary<string, Sprite> _sit = new Dictionary<string, Sprite>();          // 의자에 앉은 그림 (ArtSource/make_sit.ps1)
 
+        readonly Dictionary<string, Sprite> _sitClosed = new Dictionary<string, Sprite>();
+
         /// <summary>
         /// 주인공 그림의 1유닛당 픽셀 수. 64면 방(32)보다 2배 촘촘하게, 즉 절반 크기로 그려서
         /// 큰 원본 도트의 얼굴 디테일을 그대로 살립니다.
@@ -55,6 +57,8 @@ namespace PhotoIdle
                 // 의자에 앉은 그림: 서 있는 그림과 같은 피벗 (윗몸이 같은 자리, 몸을 내리는 건 게임 코드)
                 if (Resources.Load<Texture2D>($"Art/{folder}/sit_{d}") != null)
                     set._sit[d] = Art.Load($"{folder}/sit_{d}", pivot, HeroPPU);
+                if (Resources.Load<Texture2D>($"Art/{folder}/sit_blink_{d}") != null)
+                    set._sitClosed[d] = Art.Load($"{folder}/sit_blink_{d}", pivot, HeroPPU);
 
                 var breath = LoadFrames(folder, $"idle_{d}", pivot);
                 if (breath.Length > 0) set._breath[d] = breath;
@@ -73,30 +77,27 @@ namespace PhotoIdle
         const int SleepBackCropRows = 55;
         const float SleepBackChinX = 41f, SleepBackChinRowFromTop = 53f;
         Sprite[] _sleep, _sleepBack;
-        Sprite _sleepFlip, _sleepBackFlip; // 돌려 놓은 침대용 (좌우로 뒤집지 않고 따로 그림: 사이드 포니테일이 늘 캐릭터 왼쪽)
+        Sprite _sleepFlip, _sleepBackFlip; // 돌려 놓은 침대용 (좌우로 뒤집지 않고 따로 그림: 사이드 포니테일이 늘 캐릭터 왼쪽). 뒷모습은 없음(null) → 좌우로 뒤집어 씀
 
         // 누운 머리 (ArtSource/make_sleep.ps1): 정수리가 침대 머리판 쪽으로 눕혀 돌린 그림. 피벗 = 턱 (왼쪽 아래 기준 픽셀)
         //  sleep.png (90x101): 턱 = 위에서 (20, 63) → 아래에서 (20, 38)
-        //  sleep_back.png (85x98): 목 = 위에서 (67, 35) → 아래에서 (67, 63)
+        //  sleep_back.png (90x101, 앞모습 얼굴을 거꾸로): 턱 = 위에서 (69, 37) → 아래에서 (69, 64)
         static readonly Vector2 SleepPivot = new Vector2(20f, 38f);
-        static readonly Vector2 SleepBackPivot = new Vector2(67f, 63f);
+        static readonly Vector2 SleepBackPivot = new Vector2(69f, 64f);
         //  sleep_flip.png (90x101): 턱 = 위에서 (69, 63) → 아래에서 (69, 38)
-        //  sleep_back_flip.png (85x98): 목 = 위에서 (17, 34) → 아래에서 (17, 64)
         static readonly Vector2 SleepFlipPivot = new Vector2(69f, 38f);
-        static readonly Vector2 SleepBackFlipPivot = new Vector2(17f, 64f);
 
         // 누워서 핸드폰 (ArtSource/make_sleep.ps1 → sleep_phone*.png: 눈 뜬 얼굴, 턱 = 자는 그림과 같음,
         //  ArtSource/make_phone.ps1 → bed_phone*.png: 이불 밖으로 꺼낸 팔 + 핸드폰, 피벗 = 턱 / 목)
-        Sprite _phoneHead, _phoneHeadFlip, _bedPhone, _bedPhoneFlip, _bedPhoneBack, _bedPhoneBackFlip;
+        Sprite _phoneHead, _phoneHeadFlip, _phoneHeadBack, _bedPhone, _bedPhoneFlip, _bedPhoneBack, _bedPhoneBackFlip;
         static readonly Vector2 BedPhonePivot = new Vector2(8f, 20f), BedPhoneFlipPivot = new Vector2(40f, 20f);
         static readonly Vector2 BedPhoneBackPivot = new Vector2(20f, 12f);
 
-        /// <summary>침대에서 핸드폰 볼 때 머리 (앞모습: 눈 뜬 얼굴, 뒷모습: 자는 뒤통수와 같음).</summary>
+        /// <summary>침대에서 핸드폰 볼 때 머리 (눈 뜬 얼굴. 뒷모습 침대는 거꾸로 누운 얼굴).</summary>
         public Sprite PhoneHead(bool back, bool flip)
         {
-            if (back) return Sleeping(0f, true, flip);
-            var s = flip ? _phoneHeadFlip : _phoneHead;
-            return s != null ? s : Sleeping(0f, false, flip);
+            var s = back ? _phoneHeadBack : (flip ? _phoneHeadFlip : _phoneHead);   // 뒷모습 돌린 침대는 좌우로 뒤집어 씀 (SleepNeedsMirror)
+            return s != null ? s : Sleeping(0f, back, flip);
         }
 
         /// <summary>침대에서 이불 밖으로 꺼내 핸드폰을 든 팔 (피벗 = 누운 머리의 턱). 없으면 null.</summary>
@@ -104,16 +105,20 @@ namespace PhotoIdle
 
         /// <summary>손에 든 핸드폰 (피벗 = 가운데).</summary>
         public Sprite HandPhone { get; private set; }
+        /// <summary>손에 든 마운자로 펜 (화요일 주사).</summary>
+        public Sprite HandPen { get; private set; }
 
         void MakeSleepFrames()
         {
             _phoneHead = Art.Load("Hero/sleep_phone", new Vector2(32f, 30f), HeroPPU);   // 턱 = 몸 pivot
             _phoneHeadFlip = Art.Load("Hero/sleep_phone_flip", new Vector2(68f, 30f), HeroPPU);
+            _phoneHeadBack = Art.Load("Hero/sleep_phone_back", SleepBackPivot, HeroPPU);   // 자는 얼굴과 같은 각도·크기
             _bedPhone = Art.Load("Hero/bed_phone", BedPhonePivot, HeroPPU);
             _bedPhoneFlip = Art.Load("Hero/bed_phone_flip", BedPhoneFlipPivot, HeroPPU);
             _bedPhoneBack = Art.Load("Hero/bed_phone_back", BedPhoneBackPivot, HeroPPU);
             _bedPhoneBackFlip = Art.Load("Hero/bed_phone_back_flip", BedPhoneBackPivot, HeroPPU);
             HandPhone = Art.Load("Hero/phone", new Vector2(3.5f, 5f), HeroPPU);
+            HandPen = Art.Load("Hero/mounjaro", new Vector2(3f, 4f), HeroPPU);   // 손은 아래쪽 1/3
 
             // 누운 머리 그림이 있으면 그것을, 없으면 서 있는 머리를 잘라 씁니다
             var lying = Art.Load("Hero/sleep", SleepPivot, HeroPPU);
@@ -127,7 +132,7 @@ namespace PhotoIdle
                 _sleepBack = CropHeads(back, SleepBackCropRows, SleepBackChinX, SleepBackChinRowFromTop, "sleep_back_");
 
             _sleepFlip = Art.Load("Hero/sleep_flip", SleepFlipPivot, HeroPPU);
-            _sleepBackFlip = Art.Load("Hero/sleep_back_flip", SleepBackFlipPivot, HeroPPU);
+            // 뒷모습 돌린 침대: 따로 그리면 포니테일이 낮은 머리판 옆 틈으로 늘어져서 sleep_back 을 좌우로 뒤집어 씀 (_sleepBackFlip = null)
         }
 
         static Sprite[] CropHeads(Sprite[] src, int cropRows, float chinX, float chinRowFromTop, string name)
@@ -170,7 +175,11 @@ namespace PhotoIdle
         }
 
         /// <summary>의자에 앉은 그림 (다리를 앞으로 뻗음, 4방향). 없으면 null.</summary>
-        public Sprite Sitting(string dir) => _sit.TryGetValue(dir, out var s) ? s : null;
+        public Sprite Sitting(string dir, bool eyesClosed = false)
+        {
+            if (eyesClosed && _sitClosed.TryGetValue(dir, out var closed)) return closed;
+            return _sit.TryGetValue(dir, out var s) ? s : null;
+        }
 
         public Sprite Idle(string dir) =>
             _idle.TryGetValue(dir, out var s) ? s : _idle.TryGetValue(FrontDir, out s) ? s : null;

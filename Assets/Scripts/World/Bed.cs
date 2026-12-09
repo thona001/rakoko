@@ -19,13 +19,13 @@ namespace PhotoIdle
         public Vector2Int sideCell;
         /// <summary>침대가 좌우로 뒤집혀(돌려) 있음: 잘 때 머리 그림도 뒤집습니다.</summary>
         public bool flip;
-        /// <summary>뒷모습 침대 (머리판이 카메라 쪽): 머리를 이불 앞에 그리고, 그 앞에 머리판을 덧그립니다.</summary>
+        /// <summary>뒷모습 침대 (머리판이 카메라 쪽): 머리 → 이불 위에 머리판을 덧그립니다 (거꾸로 누운 얼굴이 낮은 머리판 위로 보임).</summary>
         public bool back;
         /// <summary>뒷모습 침대의 머리판 덮개 (잘 때만 켜짐).</summary>
         public SpriteRenderer headboard;
 
         /// <summary>잘 때 머리 그림의 정렬 순서.</summary>
-        public int HeadOrder => sortingOrder + (back ? 2 : 1);
+        public int HeadOrder => sortingOrder + 1;   // 침대 → 머리 → 이불(+2) → 핸드폰 팔(+3) → 뒷모습 머리판(+4)
 
         /// <summary>숨쉬는 이불: 몸통이 조금씩 더 솟은 그림들 (0 = 내쉼 … 끝 = 들이쉼). 없으면 null.</summary>
         public Sprite[] blanketFrames;
@@ -72,7 +72,7 @@ namespace PhotoIdle
         static readonly Vector2 AlongDir = new Vector2(-0.894f, 0.447f);  // 머리 → 발
         static readonly Vector2 AcrossDir = new Vector2(0.912f, 0.41f);   // 침대 폭 방향
         const float BodyStart = 5f;    // 턱에서 어깨까지 (픽셀)
-        // 앞모습 침대: 몸을 침대 폭 방향으로 (+ = 침대 앞쪽) 옮김 (픽셀). 누운 머리 그림은 턱이 바닥 높이에 놓여서
+        // 몸을 침대 폭 방향으로 (+ = 침대 앞쪽, 뒷모습은 반대) 옮김 (픽셀). 누운 머리 그림은 턱이 바닥 높이에 놓여서
         // 볼록하게 솟은 몸이 그대로면 머리보다 침대 안쪽(화면 위)에 있어 보임 → 앞쪽으로 내려 얼굴 아래에서 이어지게.
         // 목 덩어리는 많이 옮기면 얼굴을 덮으니 조금만
         const float BodyShift = 4f;
@@ -82,7 +82,7 @@ namespace PhotoIdle
         // 몸 부분별 볼록한 덩어리: 가운데 (길이 비율), 길이 반지름 (비율), 폭 반지름 (픽셀), 높이 (픽셀)
         static readonly Vector4[] Blobs =
         {
-            new Vector4(-0.06f, 0.17f, 7.0f, 4.6f), // 목·어깨 (이불 끝이 턱 밑까지 볼록하게 올라와 목을 가림). 앞모습 침대만
+            new Vector4(-0.06f, 0.17f, 7.0f, 4.6f), // 목·어깨 (이불 끝이 턱 밑까지 볼록하게 올라와 목을 가림)
             new Vector4(0.34f, 0.30f, 8.5f, 7.2f),  // 몸통
             new Vector4(0.70f, 0.26f, 6.5f, 5.0f),  // 다리
             new Vector4(0.94f, 0.09f, 5.5f, 5.4f),  // 발끝 (이불이 뾰족)
@@ -121,19 +121,19 @@ namespace PhotoIdle
 
         static float Height(Vector2 p, Vector2 start, Vector2 along, float breath, int arm)
         {
-            // 뒷모습 침대(along 이 반대)는 머리가 카메라 쪽이라 목이 안 보이고, 목 덩어리가 뒤통수를 가리니 뺍니다.
-            // 몸을 침대 앞쪽으로 옮기는 것도 앞모습 침대만
+            // 뒷모습 침대(along 이 반대)는 앞모습을 180도 돌린 것: 턱·몸·팔이 침대 폭 방향으로도 반대 → s 를 뒤집어 같은 식을 씀
             bool front = along.x < 0f;
             // p - start = t * BodyLength * along + s * AcrossDir 를 풉니다
             Vector2 a = along * BodyLength, b = AcrossDir, v = p - start;
             float det = a.x * b.y - a.y * b.x;
             float t = (v.x * b.y - v.y * b.x) / det;
             float s0 = (a.x * v.y - a.y * v.x) / det;
+            if (!front) s0 = -s0;
             float best = 0f;
-            for (int i = front ? 0 : 1; i < Blobs.Length; i++)
+            for (int i = 0; i < Blobs.Length; i++)
             {
                 var bl = Blobs[i];
-                float s = s0 - (!front ? 0f : i == 0 ? NeckShift : BodyShift);
+                float s = s0 - (i == 0 ? NeckShift : BodyShift);
                 float u = (t - bl.x) / bl.y, q = s / bl.z;
                 float k = 1f - u * u - q * q;
                 float top = bl.w + (i == 1 ? breath : 0f);   // 숨: 몸통만
@@ -142,7 +142,7 @@ namespace PhotoIdle
             if (arm != 0)
             {
                 // 위팔: 어깨 → 팔꿈치 선분까지의 거리 (픽셀). arm = +1 침대 앞쪽(+AcrossDir) / -1 뒤쪽
-                float mid = front ? BodyShift : 0f;
+                float mid = BodyShift;
                 Vector2 a0 = new Vector2(ArmShoulder.x * BodyLength, mid + arm * ArmShoulder.y);
                 Vector2 a1 = new Vector2(ArmElbow.x * BodyLength, mid + arm * ArmElbow.y), pp = new Vector2(t * BodyLength, s0);
                 Vector2 d = a1 - a0;

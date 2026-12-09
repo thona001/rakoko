@@ -80,20 +80,21 @@ public class IsoFurn {
   public delegate Color? Detail(int face, double a, double b);
 
   /// 상자: 윗면 top, 왼쪽 앞면(v = v1, 화면 왼쪽 아래를 봄) left, 오른쪽 앞면(u = u1) right
-  public void Box(double u0, double u1, double v0, double v1, double h0, double h1, Color top, Color left, Color right, Detail d = null, bool outline = true) {
+  // h0Head: 뒷모습에서 보이는 머리 쪽 면(원래 v = v0 면)을 이 높이부터만 그림 (-1 = h0). 이불 머리 쪽 끝이 매트리스 속까지 두껍게 보이지 않게
+  public void Box(double u0, double u1, double v0, double v1, double h0, double h1, Color top, Color left, Color right, Detail d = null, bool outline = true, double h0Head = -1) {
     if (back) {
       // 180도 돌림: 차지하는 범위를 뒤집고, 윗면 무늬만 돌려서 씀 (보이는 옆면은 원래 뒷면이라 민무늬)
       double nu0 = U - u1, nu1 = U - u0, nv0 = V - v1, nv1 = V - v0, du = u1 - u0, dv = v1 - v0;
       Detail nd = d == null ? null : (Detail)((face, a, b) => face == 0 ? d(0, du - a, dv - b) : null);
-      Record(nu0, nu1, nv0, nv1, h0, h1, false, () => DrawBox(nu0, nu1, nv0, nv1, h0, h1, top, left, right, nd, outline));
+      Record(nu0, nu1, nv0, nv1, h0, h1, false, () => DrawBox(nu0, nu1, nv0, nv1, h0, h1, top, left, right, nd, outline, h0Head));
       return;
     }
     DrawBox(u0, u1, v0, v1, h0, h1, top, left, right, d, outline);
   }
-  void DrawBox(double u0, double u1, double v0, double v1, double h0, double h1, Color top, Color left, Color right, Detail d, bool outline) {
+  void DrawBox(double u0, double u1, double v0, double v1, double h0, double h1, Color top, Color left, Color right, Detail d, bool outline, double h0Left = -1) {
     BeginLayer();
     const double s = 0.25;
-    for (double a = u0; a <= u1 + 1e-9; a += s) for (double h = h0; h <= h1 + 1e-9; h += s) {
+    for (double a = u0; a <= u1 + 1e-9; a += s) for (double h = h0Left >= 0 ? h0Left : h0; h <= h1 + 1e-9; h += s) {
       Color c = left; if (d != null) { var o = d(1, a - u0, h - h0); if (o.HasValue) c = o.Value; }
       Plot(X(a, v1), Y(a, v1, h), c, 1);
     }
@@ -190,13 +191,15 @@ public class IsoFurn {
   public static int[] Bed(string path, bool blanketOnly, bool back = false, bool headboardOnly = false) {
     var f = new IsoFurn(32, 48, 26, back);
     Detail panel = (face, a, b) => (face == 1 && a > 4 && a < 28 && b > 6 && b < 20) ? (Color?)(((int)a == 5 || (int)a == 27 || (int)b == 7 || (int)b == 19) ? Wd(3) : Wd(5)) : null;
+    // 뒷모습: 카메라 쪽 머리판은 앞모습 발판 높이(16), 먼 발판은 앞모습 머리판 높이(26) → 어느 방향이든 침대 틀 모양이 같고, 누운 얼굴이 머리판 위로 보임
+    double headH = back ? 16 : 26, footH = back ? 26 : 16;
     if (headboardOnly) {
-      f.Box(0, 32, 0, 4, 0, 26, Wd(6), Wd(5), Wd(4), panel);
+      f.Box(0, 32, 0, 4, 0, headH, Wd(6), Wd(5), Wd(4), panel);
       f.Save(path);
       return null;
     }
     if (!blanketOnly) {
-      f.Box(0, 32, 0, 4, 0, 26, Wd(6), Wd(5), Wd(4), panel);                    // 머리판
+      f.Box(0, 32, 0, 4, 0, headH, Wd(6), Wd(5), Wd(4), panel);                    // 머리판
       f.Box(0, 32, 4, 45, 0, 9, Wd(5), Wd(4), Wd(3));                            // 틀
       f.Box(1, 31, 4, 44, 9, 13, P(KHAKI, 7), P(KHAKI, 6), P(KHAKI, 5));         // 매트리스
       f.Box(6, 26, 6, 15, 13, 17, P(KHAKI, 7), P(KHAKI, 6), P(KHAKI, 5),         // 크림색 베개
@@ -208,13 +211,14 @@ public class IsoFurn {
       if (face == 0 && ((int)Math.Floor(a) % 6 == 3) && ((int)Math.Floor(b) % 6 == 2)) return P(BLUE, 5);
       if (face == 1 && b > 4 && ((int)Math.Floor(a) % 6 == 3)) return P(BLUE, 4);
       return null;
-    });
-    f.Box(0, 32, 45, 48, 0, 16, Wd(6), Wd(5), Wd(4), (face, a, b) => (face == 1 && a > 4 && a < 28 && b > 4 && b < 12) ? (Color?)(((int)a == 5 || (int)a == 27 || (int)b == 5 || (int)b == 11) ? Wd(3) : Wd(5)) : null); // 발판
+    }, true, 13);   // 머리 쪽 끝은 매트리스 위(13)부터: 뒷모습에서 두꺼운 판처럼 보이지 않게
+    if (!(back && blanketOnly))   // 뒷모습 이불만 그림(잘 때 머리 위에 덮음)에는 발판 없음: 먼 발판이 틀을 덮어 버림
+    f.Box(0, 32, 45, 48, 0, footH, Wd(6), Wd(5), Wd(4), (face, a, b) => (face == 1 && a > 4 && a < 28 && b > 4 && b < 12) ? (Color?)(((int)a == 5 || (int)a == 27 || (int)b == 5 || (int)b == 11) ? Wd(3) : Wd(5)) : null); // 발판
     f.Save(path);
     // 잘 때 턱이 놓일 곳: 이불 윗단 가운데 (u 18, v 18, h 14.5) → 왼쪽 위 기준 픽셀.
-    // 뒷모습: 이불 윗단 (돌린 자리) 과, 머리를 올릴 베개 가운데 (u 16, v 37, h 16)
+    // 뒷모습: 이불 윗단 가운데 (돌린 자리, u 16 v 30) 와, 머리를 올릴 베개 가운데 (u 16, v 37, h 16)
     if (!back) return new[] { (int)Math.Round(f.X(18, 18)), (int)Math.Round(f.Y(18, 18, 14.5)) };
-    return new[] { (int)Math.Round(f.X(14, 30)), (int)Math.Round(f.Y(14, 30, 14.5)), (int)Math.Round(f.X(16, 37)), (int)Math.Round(f.Y(16, 37, 16)) };
+    return new[] { (int)Math.Round(f.X(16, 30)), (int)Math.Round(f.Y(16, 30, 14.5)), (int)Math.Round(f.X(16, 37)), (int)Math.Round(f.Y(16, 37, 16)) };
   }
 
   // 컴퓨터 책상: 바닥 2칸(u) x 1칸(v), 뒤(v = 0)가 오른쪽 뒷벽. 앞(v+)에 의자가 옴

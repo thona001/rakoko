@@ -66,6 +66,8 @@ namespace PhotoIdle
         public double gameMinutes;
         // 방송 일정을 정하는 씨앗 (저장마다 다른 일정). 0 이면 처음 읽을 때 정함
         public int streamSeed;
+        // 마지막으로 마운자로를 맞은 게임 날 (화요일마다 한 번)
+        public int shotDay = -1;
         // 배달시킨 음식: 방 바닥에 놓인 흰 봉투 (라코코가 가서 열어 먹으면 없어짐)
         public List<Delivery> deliveries = new List<Delivery>();
     }

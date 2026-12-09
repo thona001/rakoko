@@ -25,11 +25,16 @@ namespace PhotoIdle
             return $"{(h < 12 ? "오전" : "오후")} {h12}{colon}{m % 60:00}";
         }
 
-        /// <summary>"0년 12일"</summary>
+        /// <summary>요일 (0 = 월 … 6 = 일). 게임 첫날(0일)이 월요일.</summary>
+        public static int Weekday(double minutes) => Day(minutes) % 7;
+        public const int Monday = 0, Tuesday = 1, Saturday = 5, Sunday = 6;
+        const string WeekdayNames = "월화수목금토일";
+
+        /// <summary>"0년 12일 (토)"</summary>
         public static string DateText(double minutes)
         {
             int d = Day(minutes);
-            return $"{d / DaysPerYear}년 {d % DaysPerYear}일";
+            return $"{d / DaysPerYear}년 {d % DaysPerYear}일 ({WeekdayNames[d % 7]})";
         }
     }
 }

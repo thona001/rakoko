@@ -328,10 +328,9 @@ namespace PhotoIdle
         // 누운 머리는 턱 아래(목)가 잘려 있으니, 이불 윗단 (56, 38) 보다 발 쪽 이불 안에 턱을 두어 이불이 목을 덮게 합니다.
         // 감은 눈은 이불 위로 보이게 (베개 쪽 (58, 33) 에서 침대 발 쪽으로 6픽셀)
         static readonly Vector2 BedPillowPx = new Vector2(52.5f, 35.7f);
-        // 뒷모습 침대 (bed_back.png): 베개가 카메라 쪽. 누운 머리의 목은 이불 윗단 (40, 42) 에 두고 머리는 머리판 쪽으로 누움
-        // (머리판 뒤라 머리카락만 살짝 보임). 이불 볼록함도 같은 자리에서 시작
-        static readonly Vector2 BedBackHeadPx = new Vector2(40f, 42f);
-        static readonly Vector2 BedBackChinPx = new Vector2(40f, 42f);
+        // 뒷모습 침대 (bed_back.png): 베개가 카메라 쪽. 앞모습을 180도 돌린 자리: 이불 윗단 가운데 (42, 42) 에서
+        // 앞모습 턱 (BedPillowPx - 윗단 (56, 38)) 의 반대만큼 (+3.5, +2.3). 거꾸로 누운 얼굴, 정수리는 낮은 머리판 쪽. 이불 볼록함도 같은 자리에서 시작
+        static readonly Vector2 BedBackChinPx = new Vector2(45.5f, 44.3f);
 
         // 침대가 없을 때 졸러 가는 신문지 자리 (작은 방에서는 안쪽으로)
         static Vector2Int NewspaperCell => new Vector2Int(Mathf.Min(5, _room.width - 2), Mathf.Min(4, _room.height - 2));
@@ -799,14 +798,14 @@ namespace PhotoIdle
 
         /// <summary>
         /// 잘 수 있는 침대. 앞모습: 침대 → 머리(+1) → 볼록한 이불(+2).
-        /// 뒷모습(머리판이 카메라 쪽): 침대 → 볼록한 이불(+1) → 머리(+2) → 머리판(+3), 머리판 위로 머리끝만 살짝 보임.
+        /// 뒷모습(머리판이 카메라 쪽): 같은 순서에 머리판(+4)을 덧그림 (머리판이 낮아 거꾸로 누운 얼굴이 그 위로 보임).
         /// </summary>
         static Bed MakeBed(SpriteRenderer bedSr, Vector2 pivotPx, Vector2Int sideCell, bool flip, bool back)
         {
             var bed = bedSr.gameObject.AddComponent<Bed>();
             var tex = bedSr.sprite.texture;
             // 베개 픽셀 (왼쪽 위 기준) → 침대 로컬 → 월드 (침대가 뒤집혔으면 같이 뒤집힘)
-            var headPx = back ? BedBackHeadPx : BedPillowPx;
+            var headPx = back ? BedBackChinPx : BedPillowPx;
             Vector2 local = new Vector2(headPx.x + 0.5f - pivotPx.x, tex.height - headPx.y - 0.5f - pivotPx.y) / Art.PPU;
             bed.headPos = bedSr.transform.TransformPoint(local);
             bed.sortingOrder = bedSr.sortingOrder;
@@ -823,14 +822,14 @@ namespace PhotoIdle
             if (blanketSprite != null) bed.blanketFrames = blanketFrames;
             // 누워서 핸드폰 볼 때 (앞모습 침대): 이불 밖으로 꺼낸 팔 자리가 살짝 들린 이불.
             // 핸드폰 보는 얼굴은 카메라 쪽(침대 앞쪽)을 보니 팔도 침대 앞쪽(+1)으로 꺼냄.
-            // 뒷모습 침대는 머리가 머리판 뒤라 팔이 목 옆 이불 끝에서 바로 나옴 (들린 자리 없음)
-            if (blanketSprite != null && !back)
-                bed.phoneFrames = Bed.MakeMoundFrames(Art.Load("bed_blanket", pivotPx), BedPillowPx, false, 1);
+            if (blanketSprite != null)
+                bed.phoneFrames = Bed.MakeMoundFrames(Art.Load(back ? "bed_blanket_back" : "bed_blanket", pivotPx),
+                    back ? BedBackChinPx : BedPillowPx, back, back ? 0 : 1);   // 뒷모습은 팔 그림이 이불 윗단에서 바로 나와 들린 자리 없음 (들면 윗단이 들쭉날쭉)
             if (blanketSprite != null)
             {
                 var b = NewSprite(bedSr.transform, "Blanket", blanketSprite, bedSr.transform.position);
                 b.transform.localScale = Vector3.one;
-                b.sortingOrder = bed.sortingOrder + (back ? 1 : 2);
+                b.sortingOrder = bed.sortingOrder + 2;
                 b.enabled = false;
                 bed.blanket = b;
             }
@@ -841,7 +840,7 @@ namespace PhotoIdle
                 {
                     var h = NewSprite(bedSr.transform, "Headboard", hb, bedSr.transform.position);
                     h.transform.localScale = Vector3.one;
-                    h.sortingOrder = bed.sortingOrder + 3;
+                    h.sortingOrder = bed.sortingOrder + 4;
                     h.enabled = false;
                     bed.headboard = h;
                 }

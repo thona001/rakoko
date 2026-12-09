@@ -544,6 +544,7 @@ namespace PhotoIdle
             _using = null;
             _inSession = false;
             _phoneHold = false;
+            _injecting = false;
             if (_food != null) { Destroy(_food.gameObject); _food = null; }
             if (_eating != null) { GameManager.I?.EatDelivery(_eating); _eating = null; } // 먹던 건 다 먹은 걸로
         }
@@ -596,11 +597,17 @@ namespace PhotoIdle
         bool SpecialPose(ref Sprite hands, ref Vector2? phone)
         {
             if (_held) { UpdateHeld(); return true; }
-            if (_phoneHold && sprites != null && _seat == null) // 서서 두 손으로 핸드폰
+            if ((_phoneHold || _injecting || _eating != null) && sprites != null && _seat == null)
             {
                 body.sortingOrder = IsoRoom.SortOrder(transform.position.y);
                 var s = sprites.Breathing(_dir, 0f, Blinking());
-                body.sprite = PhoneFrame(s, _dir, out phone);
+                body.sprite = HoldFrame(s, _dir, _eating != null ? _biteLift : _injecting ? _shotLift : 0, out var grip);
+                if (_phoneHold || _injecting) phone = grip;
+                else if (_food != null && grip.HasValue)
+                {
+                    _food.transform.position = body.transform.TransformPoint(grip.Value - Vector2.up * (3f / s.pixelsPerUnit));
+                    _food.sortingOrder = body.sortingOrder + 1;
+                }
                 return true;
             }
             if (_seat != null && sprites != null)
@@ -608,8 +615,9 @@ namespace PhotoIdle
                 // 방석 위, 등받이 뒤. 폴짝 오르내리는 동안은 서 있는 자리 기준 (의자 앞에 있으면 앞에)
                 body.sortingOrder = _seatHop ? Mathf.Max(_seat.seatOrder, IsoRoom.SortOrder(transform.position.y)) : _seat.seatOrder;
                 // 다 앉았으면 앉은 그림 (치마가 방석에 퍼지고 종아리를 앞으로 늘어뜨림), 앉는 중에는 다리를 조금씩 접은 그림
-                var sit = _seatK >= 1f ? sprites.Sitting(_seat.faceDir) : null;
-                var s = sit != null ? sit : sprites.Breathing(_seat.faceDir, 0f, Blinking()); // 앉아 있는 동안은 가만히 (눈만 깜빡)
+                bool closed = Blinking();
+                var sit = _seatK >= 1f ? sprites.Sitting(_seat.faceDir, closed) : null;
+                var s = sit != null ? sit : sprites.Breathing(_seat.faceDir, 0f, closed);
                 if (_typing && sit != null)
                 {
                     hands = HandsFrame(s, _seat.faceDir, _keyVariant);
@@ -657,23 +665,23 @@ namespace PhotoIdle
 
         // ───────── 핸드폰 (서서 / 침대에서) ─────────
 
-        static readonly Dictionary<Sprite, (Sprite s, Vector2 phone, bool visible)> _phoneFrames = new Dictionary<Sprite, (Sprite, Vector2, bool)>();
+        static readonly Dictionary<(Sprite, int), (Sprite s, Vector2 phone, bool visible)> _holdFrames = new Dictionary<(Sprite, int), (Sprite, Vector2, bool)>();
         SpriteRenderer _handPhone, _bedPhoneArm;
 
         /// <summary>두 손을 가슴 앞으로 모아 핸드폰을 든 몸 그림. phone = 핸드폰 자리 (몸 로컬, 유닛), 뒷모습이면 null (몸에 가려짐).</summary>
-        static Sprite PhoneFrame(Sprite s, string dir, out Vector2? phone)
+        static Sprite HoldFrame(Sprite s, string dir, int lift, out Vector2? phone)
         {
             phone = null;
             if (s == null || !TryRig(dir, HeroArms.Pose.Type, out var rig)) return s;
-            if (!_phoneFrames.TryGetValue(s, out var f) || f.s == null)
+            if (!_holdFrames.TryGetValue((s, lift), out var f) || f.s == null)
             {
                 var px = ReadPixels(s);
                 if (px == null) return s;
-                var drawn = HeroArms.Phone(px, rig, out float x, out float y, out bool visible);
+                var drawn = HeroArms.Hold(px, rig, lift, out float x, out float y, out bool visible);
                 // 위에서 센 픽셀 → 스프라이트 피벗 기준 로컬 (1px 단위로)
                 var local = new Vector2(Mathf.Round(x - s.pivot.x), Mathf.Round(HeroArms.H - y - s.pivot.y)) / s.pixelsPerUnit;
                 f = (MakeSprite(drawn, s, "_phone"), local, visible);
-                _phoneFrames[s] = f;
+                _holdFrames[(s, lift)] = f;
             }
             if (f.visible) phone = f.phone;
             return f.s;
@@ -690,8 +698,8 @@ namespace PhotoIdle
             {
                 _handPhone = new GameObject("HandPhone").AddComponent<SpriteRenderer>();
                 _handPhone.transform.SetParent(body.transform, false);
-                _handPhone.sprite = sprites.HandPhone;
             }
+            _handPhone.sprite = _injecting && sprites.HandPen != null ? sprites.HandPen : sprites.HandPhone;
             _handPhone.transform.localPosition = local.Value;
             _handPhone.sharedMaterial = body.sharedMaterial;
             _handPhone.color = body.color;
@@ -716,7 +724,7 @@ namespace PhotoIdle
             _bedPhoneArm.sprite = s;
             _bedPhoneArm.sharedMaterial = body.sharedMaterial;
             _bedPhoneArm.color = body.color;
-            _bedPhoneArm.sortingOrder = bed.sortingOrder + (bed.back ? 2 : 3);
+            _bedPhoneArm.sortingOrder = bed.sortingOrder + 3;
             _bedPhoneArm.enabled = true;
         }
 

@@ -172,13 +172,16 @@ namespace PhotoIdle
                 if (bag != null) { yield return FetchDelivery(bag); EndActivity(); yield return new WaitForSeconds(0.4f); continue; }
                 if (WantsDesk()) { yield return GoToDesk(); yield return new WaitForSeconds(0.5f); continue; }
                 if (WantsPhoneCafe()) { yield return GoPhoneCafe(); EndActivity(); yield return new WaitForSeconds(0.5f); continue; }
+                if (WantsShot()) { yield return InjectShot(); EndActivity(); yield return new WaitForSeconds(0.5f); continue; } // 화요일 마운자로
 
+                // 요일마다 하는 일 비율이 다름 (월요일은 정신없이 돌아다니고 말이 많음)
+                var odds = ActivityOdds();
                 int r = Random.Range(0, 100);
-                if (r < 40) yield return WalkTo(room.RandomWalkableCell());
-                else if (r < 55) yield return UseRandomFurniture(); // 컴퓨터·화분·책장… 스스로 쓰기
-                else if (r < 70) yield return Talk();
-                else if (r < 85) yield return Rest();
-                else if (r < 88) { yield return PhoneStanding(false, null); EndActivity(); } // 가끔 서서 핸드폰
+                if (r < odds[0]) yield return WalkTo(room.RandomWalkableCell());
+                else if (r < odds[1]) yield return UseRandomFurniture(); // 컴퓨터·화분·책장… 스스로 쓰기
+                else if (r < odds[2]) yield return Talk();
+                else if (r < odds[3]) yield return Rest();
+                else if (r < odds[4]) { yield return PhoneStanding(false, null); EndActivity(); } // 가끔 서서 핸드폰
                 else yield return Doze();
 
                 yield return new WaitForSeconds(Random.Range(0.3f, 1.2f));
@@ -221,7 +224,7 @@ namespace PhotoIdle
             var gm = GameManager.I;
             string line = gm != null && gm.Hunger < 30f && Random.value < 0.6f ? Pick(HungryLines)
                         : gm != null && gm.Thirst < 30f && Random.value < 0.6f ? Pick(ThirstyLines)
-                        : Pick(IdleLines);
+                        : MoodLine() ?? Pick(IdleLines);
             GameUI.I?.ShowBubble(transform, line, 2.2f);
             yield return new WaitForSeconds(2.4f);
         }
@@ -365,7 +368,7 @@ namespace PhotoIdle
             _breathRate = 1f; // 졸다가 눌렸을 때
             _dozing = false;
             visual.localScale = new Vector3(Mathf.Sign(visual.localScale.x), 1f, 1f);
-            GameUI.I?.ShowBubble(transform, Pick(TapLines), 1.2f);
+            GameUI.I?.ShowBubble(transform, TapLine(), 1.2f);
 
             for (float t = 0; t < 0.3f; t += Time.deltaTime) // 깡충 (1px 단위)
             {

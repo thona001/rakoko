@@ -153,4 +153,9 @@ foreach ($d in $dirs) {
   $dst = Join-Path $hero ('sit_' + $d[0] + '.png')
   [HeroSitMaker]::Make($src, $dst, $d[1], $d[2], $d[3], $d[4], [int[]]$d[5], [int[]]$d[6], [double]$d[7], [double]$d[8], [double]$d[9], [bool]$d[10])
   Write-Output ('sit_' + $d[0] + '.png')
+  if ($d[10]) {
+    $closed = Join-Path $hero ('idle_blink_' + $d[0] + '_0.png')
+    $dst = Join-Path $hero ('sit_blink_' + $d[0] + '.png')
+    [HeroSitMaker]::Make($closed, $dst, $d[1], $d[2], $d[3], $d[4], [int[]]$d[5], [int[]]$d[6], [double]$d[7], [double]$d[8], [double]$d[9], $true)
+  }
 }

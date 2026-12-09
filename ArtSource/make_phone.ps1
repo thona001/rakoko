@@ -70,7 +70,7 @@ public static class PhoneArt {
 
   /// 침대에서 든 팔 + 핸드폰. 그림 크기 W x H, 턱(피벗) = (cx, cy) (왼쪽 위 기준 픽셀).
   /// (ex, ey) = 이불에서 팔이 나오는 곳 (팔꿈치), (hx, hy) = 손. 핸드폰은 손 위에.
-  public static string BedArm(string path, bool mirror, int W, int H, int cx, int cy, double ex, double ey, double hx, double hy) {
+  public static string BedArm(string path, bool mirror, int W, int H, int cx, int cy, double ex, double ey, double hx, double hy, bool tuck = false) {
     var o = new Color?[W, H];
     ex += cx; ey += cy; hx += cx; hy += cy;
     // 아래팔 (팔꿈치 → 손)
@@ -78,6 +78,9 @@ public static class PhoneArt {
     // 소매: 이불에서 나온 셔츠 끝 (팔꿈치 쪽 짧게)
     double dx = hx - ex, dy = hy - ey, l = Math.Sqrt(dx * dx + dy * dy);
     Capsule(o, ex - dx / l * 0.5, ey - dy / l * 0.5, ex + dx / l * 3.5, ey + dy / l * 3.5, 3.4, Sleeve, SleeveShade, SleeveLine);
+    if (tuck)
+      for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
+        if (y - ey > (x - ex) * 0.5) o[x, y] = null;
     // 핸드폰: 손 위쪽, 손가락이 아래 모서리를 잡음
     int pw = 9, ph = 13, px0 = (int)Math.Round(hx - pw / 2.0), py0 = (int)Math.Round(hy - ph + 3);
     Phone(o, px0, py0, pw, ph);
@@ -140,8 +143,8 @@ $art = Join-Path (Get-Location) 'Assets\Resources\Art'
 $f  = [PhoneArt]::BedArm("$hero\bed_phone.png",      $false, 48, 30,  8, 10,  20, 12,          31,  4)
 $ff = [PhoneArt]::BedArm("$hero\bed_phone_flip.png", $true,  48, 30,  8, 10,  20, 12,          31,  4)
 # 뒷모습 침대: 머리는 머리판 뒤(카메라 쪽), 몸은 목에서 화면 오른쪽 위로. 목 옆 이불 끝에서 팔이 나와 머리 위로 핸드폰
-$b  = [PhoneArt]::BedArm("$hero\bed_phone_back.png",      $false, 40, 44, 20, 32, 5, -2,   -3, -14)
-$bf = [PhoneArt]::BedArm("$hero\bed_phone_back_flip.png", $true,  40, 44, 20, 32, 5, -2,   -3, -14)
+$b  = [PhoneArt]::BedArm("$hero\bed_phone_back.png",      $false, 40, 44, 20, 32, 13, -9,  4, -20, $true)
+$bf = [PhoneArt]::BedArm("$hero\bed_phone_back_flip.png", $true,  40, 44, 20, 32, 13, -9,  4, -20, $true)
 $f; $ff; $b; $bf
 
 if ($preview) {

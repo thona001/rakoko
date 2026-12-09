@@ -136,9 +136,16 @@ public static class HeroWalkMaker3 {
 
   // idle=true 면 걷기 대신 숨쉬기 프레임(idle_{방향}_{번호}.png)을 만듭니다. 다리·팔은 움직이지 않습니다.
   // eyes 가 있으면 눈 감은 그림으로 만들어 이름에 blink_ 를 붙입니다 (idle_blink_{방향}_{번호}.png, walk_blink_...).
-  // chest: 가슴 아랫부분 상자 {x0,x1,y0,y1} (null 이면 없음, 뒷모습). 상자 안의 옷(살색 빼고)은 몸통이 크게 움직이는 프레임
-  // (걷기: 2px 이상 = 발이 닿고 떨어질 때, 숨쉬기: 1px)에만 한 프레임 늦게 1px 따라옵니다. 윗가슴(상자 위)은 어깨와 같이 움직여서
-  // 가슴이 통째로 따로 뜨지 않고, 아랫부분만 살짝 늘어났다 눌렸다 하며 출렁입니다.
+  // chest: 가슴·넥타이 (null 이면 없음, 뒷모습) = {가슴 x0,x1,y0,y1, 매듭 x0,x1,y0,y1, 넥타이 x0,x1,y0,y1, 메울 쪽(+1 오른쪽/-1 왼쪽)}.
+  //  - 가슴(상자 안 옷, 살색·매듭 빼고)은 통째로 1px 바운스: 발을 떼면 살짝 처졌다가 위로 튀어 오르고 (WalkBounce / IdleBounce).
+  //    옮기고 드러난 줄은 그 바깥 줄 색으로 메워서 제자리에 남는 줄이 없게 합니다.
+  //  - 넥타이(남색·집게·외곽선)는 가슴에서 떼어 매듭 밑에 매달고, 가슴이 올라가면 같이 올라가고 내려갈 때는 한 프레임 늦게
+  //    내려옵니다. 걸을 때 끝이 가슴보다 늦게 좌우로 흔들립니다.
+  //    넥타이 자리는 메울 쪽 옆 옷 색으로 채워 둡니다 (넥타이가 옆으로 가도 그 밑이 보이게).
+  static readonly int[] WalkBounce = { 1, -1, 0, 0, 1, -1, 0, 0 };   // 몸통 대비: 떼는 순간 처짐(+1) → 꼭대기에서 더 올라감(-1)
+  static readonly int[] IdleBounce = { 1, 0, 0, -1, 0, 0 };           // 들이쉰 다음 프레임 1px 더 위, 내쉰 다음 프레임 1px 더 아래
+  static readonly int[] TieRgb = { 0x1D2861, 0x997F79, 0x080D17 };   // 넥타이 남색, 집게, 외곽선
+  static int RoundAway(double v) { return (int)Math.Round(v, MidpointRounding.AwayFromZero); }
   public static void Make(string dir, string d, int[] legA, int[] legB, int[] armA, int[] armB, int forward,
                           int lift, int swing, int bob, int sway, int neck, int[] hair, int[] backHair, bool idle, int[] eyes, int[] chest) {
     var src = new Bitmap(dir + "\\" + d + ".png");
@@ -175,14 +182,22 @@ public static class HeroWalkMaker3 {
       // 1) 다리 (그대로) + 몸통이 올라가서 생긴 틈은 다리 맨 윗줄을 늘려 채움
       for (int x = 0; x < W; x++) for (int y = bodyTop; y < H; y++) if (basePx[x, y].A > 0) o.SetPixel(x, y, basePx[x, y]);
       for (int y = bodyTop + ty; y < bodyTop; y++) for (int x = 0; x < W; x++) if (basePx[x, bodyTop].A > 0) set(x, y, basePx[x, bodyTop]);
-      if (side != 0) {
-        int legLift = lift * amt / 2;
-        int[] L = side > 0 ? legA : legB;
-        for (int x = L[0]; x <= L[1]; x++) for (int y = L[2]; y <= L[3] + 1 && y < H; y++) o.SetPixel(x, y, Clear);
-        for (int x = L[0]; x <= L[1]; x++) for (int y = L[2]; y <= L[3] + 1 && y < H; y++) {
-          int t2 = y - legLift;
-          if (t2 < L[2] || basePx[x, y].A == 0) continue;
-          o.SetPixel(x, t2, basePx[x, y]);
+      if (!idle) {
+        // 디딘 발은 몸 뒤로, 공중에 든 발은 앞으로 보낸다. 무릎은 제자리에 둔다.
+        int[] stride = { -2, 0, 2, 3, 2, 0, -2, -3 };
+        foreach (var leg in new[] { legA, legB })
+          for (int x = leg[0]; x <= leg[1]; x++)
+            for (int y = leg[2]; y <= leg[3] + 1 && y < H; y++) o.SetPixel(x, y, Clear);
+        foreach (var L in new[] { legA, legB }) {
+          int sign = L == legA ? 1 : -1;
+          int legLift = side == sign ? lift * amt / 2 : 0;
+          for (int x = L[0]; x <= L[1]; x++) for (int y = L[2]; y <= L[3] + 1 && y < H; y++) {
+            int t2 = y - legLift;
+            if (t2 < L[2] || basePx[x, y].A == 0) continue;
+            double reach = (double)(t2 - L[2]) / (L[3] - legLift - L[2]);
+            int dx = (int)Math.Round(forward * sign * stride[f] * Math.Min(1.0, reach));
+            set(x + dx, t2, basePx[x, y]);
+          }
         }
       }
 
@@ -191,18 +206,54 @@ public static class HeroWalkMaker3 {
       // 머리가 몸통보다 더 올라가면 목 부분 틈을 몸통 첫 줄로 채움
       for (int y = neck + hy; y < neck + ty; y++) for (int x = 0; x < W; x++) if (basePx[x, neck].A > 0) set(x, y, basePx[x, neck]);
 
-      // 2-1) 가슴 아랫부분: 몸통 위에 한 프레임 늦은 높이로 다시 그림 (몸통과 차이는 1px 까지)
+      // 2-1) 가슴 바운스 + 따로 매달린 넥타이
       if (chest != null) {
-        int prev = idle ? Breath[(f - 1 + frames) % frames] : TorsoY(f - 1, bob);
-        int lag = prev - ty, need = idle ? 1 : 2;
-        int cy = ty + (Math.Abs(lag) >= need ? Math.Sign(lag) : 0);
-        if (cy != ty)
-          for (int y = chest[2]; y <= chest[3]; y++)
-            for (int x = chest[0]; x <= chest[1]; x++) {
-              var c = basePx[x, y];
-              if (c.A == 0 || (c.R >= 0xD0 && c.G >= 0x90 && c.R > c.B)) continue;   // 살색(팔·손)은 몸통과 같이
-              set(x, y + cy, c);
+        int kx0 = chest[4], kx1 = chest[5], ky0 = chest[6], ky1 = chest[7];
+        int nx0 = chest[8], nx1 = chest[9], ny0 = chest[10], ny1 = chest[11], fillDir = chest[12];
+        Func<int, int, bool> knot = (x, y) => x >= kx0 && x <= kx1 && y >= ky0 && y <= ky1;
+        Func<int, int, bool> tie = (x, y) => {
+          if (x < nx0 || x > nx1 || y < ny0 || y > ny1) return false;
+          var c = basePx[x, y]; int rgb = (c.R << 16) | (c.G << 8) | c.B;
+          return c.A > 0 && (Array.IndexOf(TieRgb, rgb) >= 0 || (rgb == 0x131422 && y <= chest[3]));   // 가슴 아래 같은 색은 치마
+        };
+        // 넥타이를 뺀 몸통: 넥타이 자리는 메울 쪽으로 가장 가까운 옷 색
+        var noTie = new Color[W, H];
+        for (int x = 0; x < W; x++) for (int y = 0; y < H; y++) {
+          int sx = x;
+          while (tie(sx, y)) sx += fillDir;
+          noTie[x, y] = basePx[sx, y];
+          if (sx != x) set(x, y + ty, noTie[x, y]);
+        }
+        Func<int, int, bool> body = (x, y) => { var c = noTie[x, y]; return c.A > 0 && !Skin(c) && !knot(x, y); };
+        int b = (idle ? IdleBounce : WalkBounce)[f];
+        if (b != 0)
+          for (int x = chest[0]; x <= chest[1]; x++)
+            for (int ys = chest[2]; ys <= chest[3]; ys++) {
+              if (!body(x, ys)) continue;
+              int ye = ys;
+              while (ye + 1 <= chest[3] && body(x, ye + 1)) ye++;
+              // 드러나는 줄: 바깥 줄 색 (살색이면 끝 줄을 늘림). 팔(살색)·매듭 위에는 안 그림
+              Action<int, Color> put = (y, c) => { if (!knot(x, y) && !Skin(o.GetPixel(x, y + ty))) set(x, y + ty, c); };
+              if (b < 0) { var c = noTie[x, ye + 1]; put(ye, Skin(c) ? noTie[x, ye] : c); }
+              else       { var c = noTie[x, ys - 1]; put(ys, Skin(c) ? noTie[x, ys] : c); }
+              for (int y = ys; y <= ye; y++) put(y + b, noTie[x, y]);
+              ys = ye;
             }
+        // 넥타이 위아래: 가슴이 올라가면 바로 같이 올라가고, 내려갈 때는 한 프레임 늦게 (= 이번·지난 프레임 가슴 높이 중 높은 쪽)
+        Func<int, int> bustY = k => { k = (k % frames + frames) % frames; return (idle ? Breath[k] : TorsoY(k, bob)) + (idle ? IdleBounce : WalkBounce)[k]; };
+        int dt = Math.Min(bustY(f), bustY(f - 1)) - ty;   // 몸통 대비
+        // 좌우: 걸을 때 끝이 머리카락보다 한 프레임 더 늦게 1px
+        int[] tiePat = { 1, 2, 1, 0, -1, -2, -1, 0 };
+        int tip = idle ? 0 : RoundAway(tiePat[((f - 2) % 8 + 8) % 8] / 2.0);
+        Func<int, int> tieX = y => RoundAway(tip * (double)(y - ny0) / (ny1 - ny0));
+        for (int y = ny0; y <= ny1; y++)
+          for (int x = nx0; x <= nx1; x++)
+            if (tie(x, y)) set(x + tieX(y), y + ty + dt, basePx[x, y]);
+        // 넥타이가 내려가 매듭과 벌어지면 윗줄을 늘려 잇고, 올라가면 매듭 밑으로 들어가게 매듭을 다시 그림
+        for (int g = 0; g < dt; g++)
+          for (int x = nx0; x <= nx1; x++) if (tie(x, ny0)) set(x, ny0 + ty + g, basePx[x, ny0]);
+        for (int y = ky0; y <= ky1; y++)
+          for (int x = kx0; x <= kx1; x++) if (basePx[x, y].A > 0) set(x, y + ty, basePx[x, y]);
       }
 
       // 3) 머리 (몸통 위에 그림)
@@ -259,9 +310,9 @@ foreach ($mode in 'walk', 'idle', 'blink', 'walkblink') {
   $closed = $mode -eq 'blink' -or $mode -eq 'walkblink'
   $sw = $(if ($closed) { $eyesSW } else { $null })
   $se = $(if ($closed) { $eyesSE } else { $null })
-# 가슴 아랫부분 상자: 가슴이 가장 넓은 줄 ~ 치마 위 블라우스 (x0,x1,y0,y1). 남동은 남서를 좌우로 뒤집은 숫자 (x → 79 - x)
-$chestSW = @(23, 39, 64, 71)
-$chestSE = @(40, 56, 64, 71)
+# 가슴·넥타이: 가슴 상자, 매듭 상자, 넥타이 상자 (x0,x1,y0,y1 씩), 넥타이 자리를 메울 옷 쪽. 남동은 남서를 좌우로 뒤집은 숫자 (x → 79 - x)
+$chestSW = @(22, 39, 60, 71,  29, 33, 59, 63,  27, 31, 64, 74,   1)
+$chestSE = @(40, 57, 60, 71,  46, 50, 59, 63,  48, 52, 64, 74,  -1)
 #                                       다리 A           다리 B           팔 A             팔 B            앞쪽                        목   양옆 머리카락 상자 (x0,x1,y0,y1 ...)        등 뒤 머리카락 상자
 [HeroWalkMaker3]::Make($dir, 'south-west', @(25,34,88,95), @(35,44,89,97), @(40,49,62,79), @(19,27,68,76), -1, $lift, $swing, $bob, $sway, 57, @(56,72,38,76, 4,19,50,68),                $null,          $idle, $sw, $chestSW)
 [HeroWalkMaker3]::Make($dir, 'south-east', @(45,54,88,95), @(35,44,89,97), @(30,39,62,79), @(52,60,68,76),  1, $lift, $swing, $bob, $sway, 57, @(62,79,54,76, 28,34,53,64),                $null,          $idle, $se, $chestSE)   # 기본 그림(남서)을 좌우로 뒤집은 숫자
