@@ -293,8 +293,8 @@ namespace PhotoIdle
             if (elapsed > 0) DecayNeeds(elapsed);   // 꺼져 있던 동안에도 배고파지고 목말라짐
             if (elapsed > 0) Data.gameMinutes += elapsed * GameClock.MinutesPerSecond; // 게임 시간도 흘러감
             if (elapsed < 60) return; // 1분 미만은 무시
-            OfflineSeconds = Math.Min(elapsed, OfflineHoursMax * 3600.0);
-            PendingOfflineReward = OfflineSeconds * CoinsPerSec;
+            OfflineSeconds = elapsed; // 실제로 비운 시간 (보상만 최대 시간까지)
+            PendingOfflineReward = Math.Min(elapsed, OfflineHoursMax * 3600.0) * CoinsPerSec;
         }
 
         void Load()

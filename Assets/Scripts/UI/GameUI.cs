@@ -116,7 +116,8 @@ namespace PhotoIdle
             if (GM.PendingOfflineReward > 0)
             {
                 _offlineText.text =
-                    $"자리를 비운 {FormatDuration(GM.OfflineSeconds)} 동안\n코인 {FormatNum(GM.PendingOfflineReward)}개를 모았어요!";
+                    $"자리를 비운 {FormatDuration(GM.OfflineSeconds)} 동안\n코인 {FormatNum(GM.PendingOfflineReward)}개를 모았어요!" +
+                    (GM.OfflineSeconds > GM.OfflineHoursMax * 3600.0 ? $"\n(최대 {GM.OfflineHoursMax:0.#}시간까지 쌓여요)" : "");
                 _offlinePopup.SetActive(true);
             }
         }
