@@ -10,12 +10,32 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 public static class HeroWalkMaker3 {
+  // 얼굴 옆 머리 가닥 (흰 브릿지에서 이어져 어깨까지 늘어진 연보라 가닥): 뿌리(상자 윗줄)는 그대로, 끝으로 갈수록 옆으로 흔들림.
+  // 카메라 쪽 머리라 몸 위에 그림. 가닥이 비킨 자리는 가닥 바깥 이웃(움직이는 반대쪽) 색으로 메움 (어깨 위면 어깨, 허공이면 투명).
+  public static int[] Lock;
+  static bool IsWhite(Color c) { return c.A > 0 && c.R > 0xD8 && c.G > 0xD8 && c.B > 0xE0; }
+  static void MoveLock(Bitmap o, Color[,] px, int[] box, double hx, int ty) {
+    int W = o.Width, H = o.Height;
+    for (int y = box[2]; y <= box[3]; y++) {
+      int s = RoundAway(hx * (y - box[2]) / (box[3] - box[2]));
+      int oy = y + ty;
+      if (s == 0 || oy < 0 || oy >= H) continue;
+      var on = new bool[W];
+      for (int x = box[0]; x <= box[1]; x++) on[x] = HairColor(px[x, y]) || IsWhite(px[x, y]);   // 흰 브릿지도 가닥의 일부
+      var row = new Color[W]; for (int x = 0; x < W; x++) row[x] = o.GetPixel(x, oy);
+      var res = (Color[])row.Clone();
+      int dir = Math.Sign(s);
+      for (int x = box[0]; x <= box[1]; x++) if (on[x]) { int k = x - dir; while (k >= 0 && k < W && on[k]) k -= dir; res[x] = k >= 0 && k < W ? row[k] : Clear; }
+      for (int x = box[0]; x <= box[1]; x++) if (on[x] && x + s >= 0 && x + s < W) res[x + s] = px[x, y];
+      for (int x = 0; x < W; x++) if (res[x] != row[x]) o.SetPixel(x, oy, res[x]);
+    }
+  }
   static bool Skin(Color c) { return c.A > 0 && c.R >= c.B && c.R >= 0x70; }
   static bool Dark(Color c) { return c.A > 0 && c.R + c.G + c.B < 0x150; }
 
   // 등 뒤 머리카락 색 (남색 머리 + 라벤더 끝). 치마(#131422)와 외곽선(#080D17)은 빠져 있습니다
   static readonly int[] HairRgb = { 0x242739, 0x1D1F2F, 0xAFB8F5, 0x7C87C2, 0x9B9FC6, 0xB0C8EA, 0x6974A3,
-                                    0x383D5A, 0x202741, 0x2E2C52, 0x334184, 0x93A0DD };
+                                    0x383D5A, 0x202741, 0x2E2C52, 0x334184, 0x93A0DD, 0xF7F7FC };   // 마지막: 흰 브릿지 (왼쪽 위 그림의 귀 밑 가닥·삐침도 머리카락으로)
   static bool HairColor(Color c) {
     if (c.A == 0) return false;
     int rgb = (c.R << 16) | (c.G << 8) | c.B;
@@ -446,6 +466,7 @@ public static class HeroWalkMaker3 {
         }
       }
 
+      if (Lock != null && !idle) MoveLock(o, px, Lock, hx, ty);   // 얼굴 옆 가닥 (흰 브릿지 포함)
       o.Save(dir + "\\" + (idle ? "idle_" : "walk_") + (eyes != null ? "blink_" : "") + d + "_" + f + ".png", ImageFormat.Png);
       o.Dispose();
     }
@@ -473,9 +494,12 @@ foreach ($mode in 'walk', 'idle', 'blink', 'walkblink') {
 $chestSW = @(22, 39, 63, 71,  29, 33, 59, 63,  27, 31, 64, 74,   1)
 $chestSE = @(40, 57, 63, 71,  46, 50, 59, 63,  48, 52, 64, 74,  -1)
 #                                       다리 A           다리 B           팔 A             팔 B            앞쪽                        목   양옆 머리카락 상자 (x0,x1,y0,y1 ...)        등 뒤 머리카락 상자
-[HeroWalkMaker3]::Make($dir, 'south-west', @(23,34,85,95), @(35,44,85,97), @(40,49,62,79), @(19,27,68,76), -1, $lift, $swing, $bob, $sway, 57, @(56,72,38,76, 4,19,50,68),                $null,          $idle, $sw, $chestSW, 88)
-[HeroWalkMaker3]::Make($dir, 'south-east', @(45,56,85,95), @(35,44,85,97), @(30,39,62,79), @(52,60,68,76),  1, $lift, $swing, $bob, $sway, 57, @(62,79,54,76, 28,34,53,64),                $null,          $idle, $se, $chestSE, 88)   # 기본 그림(남서)을 좌우로 뒤집은 숫자
+[HeroWalkMaker3]::Lock = @(42,54,38,64)   # 얼굴 옆 가닥: 뿌리는 귀 위(38줄), 끝은 손에 닿기 전(64줄)
+[HeroWalkMaker3]::Make($dir, 'south-west', @(23,34,85,95), @(35,44,85,97), @(40,49,62,79), @(19,27,68,76), -1, $lift, $swing, $bob, $sway, 57, @(56,72,51,76, 4,19,50,68),                $null,          $idle, $sw, $chestSW, 88)
+[HeroWalkMaker3]::Lock = @(26,38,53,64)   # 얼굴 옆 검은 가닥 (흰 줄은 거의 안 보임)
+[HeroWalkMaker3]::Make($dir, 'south-east', @(45,56,85,95), @(35,44,85,97), @(30,39,62,79), @(52,60,68,76),  1, $lift, $swing, $bob, $sway, 57, @(60,79,54,76, 28,34,53,64),                $null,          $idle, $se, $chestSE, 88)   # 기본 그림(남서)을 좌우로 뒤집은 숫자
   if ($closed) { continue }   # 뒷모습은 눈이 안 보임
+[HeroWalkMaker3]::Lock = $null   # 뒷모습은 가닥이 머리 뒤라 안 흔듦
 [HeroWalkMaker3]::Make($dir, 'north-east', @(36,43,81,90), @(44,52,81,94), @(47,58,58,78), @(33,37,62,70),  1, $lift, $swing, $bob, $sway, 58, @(6,21,40,75, 22,31,56,70, 60,72,46,64),  $null,          $idle, $null, $null, 83)
 [HeroWalkMaker3]::Make($dir, 'north-west', @(30,38,80,90), @(39,48,80,89), @(23,31,60,72), @(47,55,60,69), -1, $lift, $swing, $bob, $sway, 57, @(10,23,40,72, 56,66,48,64),               @(29,42,56,80), $idle, $null, $null, 82)
 }
