@@ -118,7 +118,7 @@ namespace PhotoIdle
             _bedPhoneBack = Art.Load("Hero/bed_phone_back", BedPhoneBackPivot, HeroPPU);
             _bedPhoneBackFlip = Art.Load("Hero/bed_phone_back_flip", BedPhoneBackPivot, HeroPPU);
             HandPhone = Art.Load("Hero/phone", new Vector2(3.5f, 5f), HeroPPU);
-            HandPen = Art.Load("Hero/mounjaro", new Vector2(3f, 4f), HeroPPU);   // 손은 아래쪽 1/3
+            HandPen = Art.Load("Hero/mounjaro", new Vector2(4f, 8.5f), HeroPPU);   // 8x14, 그림 속 주먹 가운데(아래에서 5.5)가 두 손 자리(잡는 점보다 3 아래)에 오게
 
             // 누운 머리 그림이 있으면 그것을, 없으면 서 있는 머리를 잘라 씁니다
             var lying = Art.Load("Hero/sleep", SleepPivot, HeroPPU);

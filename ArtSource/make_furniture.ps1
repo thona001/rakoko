@@ -188,11 +188,12 @@ public class IsoFurn {
 
   // 침대: 바닥 2칸(u) x 3칸(v), 머리판이 v = 0 (오른쪽 뒷벽) 쪽. blanketOnly 면 잘 때 머리 위에 덮을 이불 + 발판만
   // headboardOnly: 뒷모습에서 잘 때 머리 앞에 덧그릴 머리판만 (머리판이 카메라 쪽에 옴)
+  public static double BackHeadH = 26, BackFootH = 16;   // 뒷모습 침대 판 높이 (머리 쪽 = 카메라 쪽): 앞모습과 같이 높은 판이 머리 쪽
   public static int[] Bed(string path, bool blanketOnly, bool back = false, bool headboardOnly = false) {
     var f = new IsoFurn(32, 48, 26, back);
     Detail panel = (face, a, b) => (face == 1 && a > 4 && a < 28 && b > 6 && b < 20) ? (Color?)(((int)a == 5 || (int)a == 27 || (int)b == 7 || (int)b == 19) ? Wd(3) : Wd(5)) : null;
-    // 뒷모습: 카메라 쪽 머리판은 앞모습 발판 높이(16), 먼 발판은 앞모습 머리판 높이(26) → 어느 방향이든 침대 틀 모양이 같고, 누운 얼굴이 머리판 위로 보임
-    double headH = back ? 16 : 26, footH = back ? 26 : 16;
+    // 뒷모습도 높은 판이 머리 쪽(카메라 쪽). 누운 얼굴은 잘 때 반투명해지는 머리판 덮개(bed_headboard_back) 너머로 보임
+    double headH = back ? BackHeadH : 26, footH = back ? BackFootH : 16;
     if (headboardOnly) {
       f.Box(0, 32, 0, 4, 0, headH, Wd(6), Wd(5), Wd(4), panel);
       f.Save(path);

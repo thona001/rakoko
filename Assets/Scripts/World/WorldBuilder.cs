@@ -331,6 +331,8 @@ namespace PhotoIdle
         // 뒷모습 침대 (bed_back.png): 베개가 카메라 쪽. 앞모습을 180도 돌린 자리: 이불 윗단 가운데 (42, 42) 에서
         // 앞모습 턱 (BedPillowPx - 윗단 (56, 38)) 의 반대만큼 (+3.5, +2.3). 거꾸로 누운 얼굴, 정수리는 낮은 머리판 쪽. 이불 볼록함도 같은 자리에서 시작
         static readonly Vector2 BedBackChinPx = new Vector2(45.5f, 44.3f);
+        // 뒷모습 침대에서 잘 때 머리 앞에 덧그리는 머리판의 불투명도 (침대 그림의 머리판 위에 얹혀서, 머리가 없는 곳은 색이 그대로)
+        const float HeadboardSeeThrough = 0.45f;
 
         // 침대가 없을 때 졸러 가는 신문지 자리 (작은 방에서는 안쪽으로)
         static Vector2Int NewspaperCell => new Vector2Int(Mathf.Min(5, _room.width - 2), Mathf.Min(4, _room.height - 2));
@@ -798,7 +800,7 @@ namespace PhotoIdle
 
         /// <summary>
         /// 잘 수 있는 침대. 앞모습: 침대 → 머리(+1) → 볼록한 이불(+2).
-        /// 뒷모습(머리판이 카메라 쪽): 같은 순서에 머리판(+4)을 덧그림 (머리판이 낮아 거꾸로 누운 얼굴이 그 위로 보임).
+        /// 뒷모습(머리판이 카메라 쪽): 같은 순서에 반투명 머리판(+4)을 덧그림 (거꾸로 누운 얼굴이 머리판 너머로 비쳐 보임).
         /// </summary>
         static Bed MakeBed(SpriteRenderer bedSr, Vector2 pivotPx, Vector2Int sideCell, bool flip, bool back)
         {
@@ -841,6 +843,7 @@ namespace PhotoIdle
                     var h = NewSprite(bedSr.transform, "Headboard", hb, bedSr.transform.position);
                     h.transform.localScale = Vector3.one;
                     h.sortingOrder = bed.sortingOrder + 4;
+                    h.color = new Color(1f, 1f, 1f, HeadboardSeeThrough);   // 높은 머리판 너머로 누운 얼굴이 비쳐 보이게
                     h.enabled = false;
                     bed.headboard = h;
                 }

@@ -24,6 +24,9 @@ namespace PhotoIdle
             public float oKeyX, oKeyY;            // 앞모습: 다른 손이 키보드에 놓이는 곳
             public float edgeX, edgeY, edgeSlope; // 앞모습: 책상 윗면 뒤쪽 모서리 (x 에서의 줄 = edgeY + (x - edgeX) * edgeSlope).
                                                   // 다른 팔은 이 줄 아래(책상 위)만 그려서 책상 뒤에서 나온 것처럼
+            public int chestX0, chestX1, chestY0, chestY1;   // 앞모습: 가슴 옷 상자 (make_walk 의 가슴 상자와 같은 자리). 먼 팔은 이 옷 뒤로 지나감
+            public float oTuckX, oTuckY;          // 앞모습 들기: 가슴 뒤에 숨은 먼 팔의 팔꿈치 (원래 손이 늘어져 있던 자리, 몸 밖으로 안 튀어나오게)
+            public float phoneX, phoneY;          // 앞모습 한 손 핸드폰: 가까운 손 자리 (핸드폰은 그 3px 위)
         }
 
         public static readonly Rig NorthEast = new Rig
@@ -52,6 +55,9 @@ namespace PhotoIdle
             front = true,
             oElbowX = 55.5f, oElbowY = 59.5f, oKeyX = 51.5f, oKeyY = 69.5f,
             edgeX = 45f, edgeY = 65f, edgeSlope = -0.5f,
+            chestX0 = 40, chestX1 = 57, chestY0 = 63, chestY1 = 71,
+            oTuckX = 58f, oTuckY = 68.5f,
+            phoneX = 42.5f, phoneY = 65.5f,
         };
 
         /// <summary>남서: 남동을 좌우로 뒤집은 자리.</summary>
@@ -68,6 +74,9 @@ namespace PhotoIdle
                 front = r.front,
                 oElbowX = W - r.oElbowX, oElbowY = r.oElbowY, oKeyX = W - r.oKeyX, oKeyY = r.oKeyY,
                 edgeX = W - r.edgeX, edgeY = r.edgeY, edgeSlope = -r.edgeSlope,
+                chestX0 = W - 1 - r.chestX1, chestX1 = W - 1 - r.chestX0, chestY0 = r.chestY0, chestY1 = r.chestY1,
+                oTuckX = W - r.oTuckX, oTuckY = r.oTuckY,
+                phoneX = W - r.phoneX, phoneY = r.phoneY,
             };
         }
 
@@ -136,9 +145,11 @@ namespace PhotoIdle
 
         /// <summary>
         /// 핸드폰 보기: 두 아래팔을 가슴 앞으로 모아 핸드폰을 듭니다 (앞모습). 뒷모습은 앞으로 뻗은 팔 하나 (핸드폰은 몸에 가려 안 보임).
+        /// 앞모습의 먼 팔은 가슴 옷 뒤로 지나가서 아래팔 끝(팔꿈치)만 가슴 옆으로 보입니다 (원래 그림도 그 팔은 가슴에 가려 있음).
+        /// squeeze: 두 팔이 가슴 앞으로 모이면 가슴이 눌려 1px 올라감 (주사 펜을 들 때).
         /// (phoneX, phoneY) = 핸드폰 가운데 (위에서 센 픽셀). 앞모습이 아니면 false.
         /// </summary>
-        public static int[] Hold(int[] src, Rig rig, int lift, out float phoneX, out float phoneY, out bool visible)
+        public static int[] Hold(int[] src, Rig rig, int lift, out float phoneX, out float phoneY, out bool visible, bool squeeze = false)
         {
             var px = (int[])src.Clone();
             int skin, outline, shade;
@@ -155,10 +166,47 @@ namespace PhotoIdle
             float s = rig.oKeyX >= rig.keyX ? 1f : -1f;
             float cx = (rig.keyX + rig.oKeyX) * 0.5f, cy = (rig.keyY < rig.oKeyY ? rig.keyY : rig.oKeyY) - 2f;
             cy -= lift;
-            Forearm(px, rig.oElbowX, rig.oElbowY, cx + 2.5f * s, cy, skin, outline, shade);
+            if (squeeze) LiftChest(px, rig);
+            // 먼 팔: 가슴 옷이 있는 곳은 건너뛰고 그려서 가슴 뒤에서 나온 것처럼
+            var far = (int[])px.Clone();
+            Forearm(far, rig.oTuckX, rig.oTuckY, cx + 2.5f * s, cy, skin, outline, shade);
+            for (int i = 0; i < px.Length; i++) if (far[i] != px[i] && !Chest(px, rig, i % W, i / W)) px[i] = far[i];
             Forearm(px, rig.elbowX, rig.elbowY, cx - 2.5f * s, cy + 1f, skin, outline, shade);
             phoneX = cx; phoneY = cy - 3f; visible = true;
             return px;
+        }
+
+        /// <summary>
+        /// 서서 핸드폰 보기 (한 손): 화면 쪽 가까운 팔만 팔꿈치에서 가슴 앞으로 올려 핸드폰을 받치고, 다른 팔은 늘어뜨린 그대로 (앞모습).
+        /// 뒷모습은 Hold 와 같음 (핸드폰은 몸에 가려 안 보임). (phoneX, phoneY) = 핸드폰 가운데 (위에서 센 픽셀).
+        /// </summary>
+        public static int[] HoldPhone(int[] src, Rig rig, out float phoneX, out float phoneY, out bool visible)
+        {
+            if (!rig.front) return Hold(src, rig, 0, out phoneX, out phoneY, out visible);
+            var px = (int[])src.Clone();
+            int skin, outline, shade;
+            Colors(src, rig, out skin, out outline, out shade);
+            Cut(px, rig.fx0, rig.fx1, rig.fCut, rig.fBottom, outline);
+            Forearm(px, rig.elbowX, rig.elbowY, rig.phoneX, rig.phoneY, skin, outline, shade);
+            phoneX = rig.phoneX; phoneY = rig.phoneY - 3f; visible = true;
+            return px;
+        }
+
+        /// <summary>가슴 상자 안의 옷 픽셀 (살색·팔 테두리 빼고: 빨강이 파랑보다 뚜렷이 큰 색이 살).</summary>
+        static bool Chest(int[] px, Rig rig, int x, int y)
+        {
+            if (x < rig.chestX0 || x > rig.chestX1 || y < rig.chestY0 || y > rig.chestY1) return false;
+            int c = px[y * W + x];
+            return A(c) > 0 && !(R(c) > 90 && R(c) > B(c) + 6);
+        }
+
+        /// <summary>가슴 옷을 1px 위로 (맨 아랫줄은 그대로 남아 늘어난 것처럼 이어짐, 넥타이 아래쪽도 끊기지 않음).</summary>
+        static void LiftChest(int[] px, Rig rig)
+        {
+            var src = (int[])px.Clone();
+            for (int y = rig.chestY0; y <= rig.chestY1; y++)
+                for (int x = rig.chestX0; x <= rig.chestX1; x++)
+                    if (Chest(src, rig, x, y)) px[(y - 1) * W + x] = src[y * W + x];
         }
 
         /// <summary>물 주기 손 위치 (위에서 센 픽셀, 픽셀 가운데).</summary>

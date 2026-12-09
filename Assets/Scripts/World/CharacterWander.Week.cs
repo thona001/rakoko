@@ -22,10 +22,10 @@ namespace PhotoIdle
                  : Mood.Normal;
         }
 
-        // Brain 의 할 일 고르기 (0 ~ 99, 누적): 걷기 / 가구 쓰기 / 혼잣말 / 쉬기 / 서서 핸드폰 / 나머지 = 졸기
-        static readonly int[] NormalOdds = { 40, 55, 70, 85, 88 };
-        static readonly int[] SlightOdds = { 40, 52, 70, 82, 86 };      // 가구는 덜, 혼잣말은 더
-        static readonly int[] ScatteredOdds = { 46, 54, 78, 85, 90 };   // 가만히 못 있고 돌아다니며 말이 많음
+        // Brain 의 할 일 고르기 (0 ~ 99, 누적): 걷기 / 가구 쓰기 / 혼잣말 / 쉬기 / 서서 핸드폰 / 나머지 = 졸기 (졸기의 25%는 누워서 핸드폰)
+        static readonly int[] NormalOdds = { 40, 55, 70, 83, 88 };
+        static readonly int[] SlightOdds = { 40, 52, 70, 80, 86 };      // 가구는 덜, 혼잣말은 더
+        static readonly int[] ScatteredOdds = { 46, 54, 78, 83, 90 };   // 가만히 못 있고 돌아다니며 말이 많음
         static int[] ActivityOdds() => TodayMood() == Mood.Scattered ? ScatteredOdds : TodayMood() == Mood.Slight ? SlightOdds : NormalOdds;
 
         static readonly string[] ScatteredLines =
@@ -64,7 +64,7 @@ namespace PhotoIdle
         // ───────── 화요일 마운자로 ─────────
 
         bool _injecting;
-        int _shotLift;   // 펜 든 두 손 높이 (HeroArms.Hold lift, 음수 = 아래로: 배에 댐)
+        int _shotLift;   // 펜 든 두 손 높이 (HeroArms.Hold lift, 음수 = 아래로: 배에 댐). 팔꿈치보다 내려가면 아래팔이 처져 보이니 -2 까지만
 
         /// <summary>화요일 낮(8 ~ 22시)이고 오늘 아직 안 맞았으면.</summary>
         static bool WantsShot()
@@ -86,16 +86,16 @@ namespace PhotoIdle
             _injecting = true;
             _shotLift = 0;                          // 가슴 앞에 펜
             yield return new WaitForSeconds(0.9f);
-            _shotLift = -4;                         // 배로 내림
+            _shotLift = -1;                         // 배로 내림
             yield return new WaitForSeconds(0.5f);
-            _shotLift = -5;                         // 꾹
+            _shotLift = -2;                         // 꾹
             AudioManager.Play(Sfx.Tick, 0.7f);
             GameUI.I?.ShowBubble(transform, "따끔…!", 1.2f);
             yield return new WaitForSeconds(1.3f);
             GameUI.I?.ShowBubble(transform, "하나, 둘, 셋… 열!", 2.4f);
             yield return new WaitForSeconds(2.6f);
             AudioManager.Play(Sfx.Tick, 0.5f);
-            _shotLift = -2;                         // 뗌
+            _shotLift = 0;                          // 뗌
             yield return new WaitForSeconds(0.5f);
             _injecting = false;
 

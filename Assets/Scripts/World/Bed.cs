@@ -19,7 +19,7 @@ namespace PhotoIdle
         public Vector2Int sideCell;
         /// <summary>침대가 좌우로 뒤집혀(돌려) 있음: 잘 때 머리 그림도 뒤집습니다.</summary>
         public bool flip;
-        /// <summary>뒷모습 침대 (머리판이 카메라 쪽): 머리 → 이불 위에 머리판을 덧그립니다 (거꾸로 누운 얼굴이 낮은 머리판 위로 보임).</summary>
+        /// <summary>뒷모습 침대 (머리판이 카메라 쪽): 머리 → 이불 위에 반투명 머리판을 덧그립니다 (거꾸로 누운 얼굴이 머리판 너머로 비쳐 보임).</summary>
         public bool back;
         /// <summary>뒷모습 침대의 머리판 덮개 (잘 때만 켜짐).</summary>
         public SpriteRenderer headboard;

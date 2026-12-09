@@ -242,7 +242,7 @@ namespace PhotoIdle
             if (bed != null && sprites != null && sprites.Sleeping(0f) != null)
             {
                 // 가끔은 자지 않고 누워서 핸드폰
-                if (CanPhoneInBed && Random.value < 0.15f) yield return PhoneInBed(false);
+                if (CanPhoneInBed && Random.value < 0.25f) yield return PhoneInBed(false);
                 else yield return SleepInBed();
                 yield break;
             }

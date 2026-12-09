@@ -1,7 +1,7 @@
 # 주인공 서 있는 그림(Hero/{방향}.png)으로 8프레임 걷기(walk_*)와 6프레임 숨쉬기(idle_*)를 만듭니다. AI 생성 없이 픽셀을 직접 옮깁니다.
 #  다리 A를 반 → 끝까지 → 반 들고(팔 A 앞, 팔 B 뒤, 몸 1px 위로) → 서기 → 다리 B로 똑같이 → 서기
-# 다리 범위: x0, x1, 위(치마 밑단 아래 첫 줄), 아래(신발 끝 줄).
-# 팔 범위: x0, x1, 어깨 줄(여기서는 안 움직임), 손끝 줄(가장 많이 움직임). 피부색 픽셀만 옮깁니다.
+# 다리 범위: x0, x1, 위(치마 밑단 아래 첫 줄: 허벅지 맨살·스타킹 윗단까지 다리와 같이 움직이게), 아래(신발 끝 줄).
+# 팔 범위: x0, x1, 어깨 줄, 손끝 줄. 팔은 어깨를 축으로 돌리고(RotArm), 팔이 비운 자리의 치마는 서 있을 때 모양 그대로 둡니다.
 # forward: 그 방향으로 걸을 때 화면에서 손이 앞으로 가는 쪽 (+1 오른쪽, -1 왼쪽).
 # 그림을 바꾸면 이 숫자들도 다시 봐야 합니다.
 # 실행 (PowerShell): . ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 ArtSource\make_walk.ps1)))
@@ -23,6 +23,158 @@ public static class HeroWalkMaker3 {
   }
 
   static void Swing(Bitmap o, int[] arm, double swing, int dy) { Swing(o, arm, swing, dy, Skin); }
+
+  // Scale2x (EPX): 돌릴 때 도트가 깨지지 않게 8배로 매끈하게 키우는 데 씀 (make_sleep 과 같은 방식)
+  static Color[,] Up2(Color[,] s) {
+    int w = s.GetLength(0), h = s.GetLength(1);
+    var d = new Color[w * 2, h * 2];
+    Func<int, int, Color> P = (x, y) => s[Math.Max(0, Math.Min(w - 1, x)), Math.Max(0, Math.Min(h - 1, y))];
+    for (int y = 0; y < h; y++)
+      for (int x = 0; x < w; x++) {
+        Color e = s[x, y], a = P(x, y - 1), b = P(x + 1, y), c = P(x - 1, y), dd = P(x, y + 1);
+        d[2 * x, 2 * y]         = c == a && c != dd && a != b ? a : e;
+        d[2 * x + 1, 2 * y]     = a == b && a != c && b != dd ? b : e;
+        d[2 * x, 2 * y + 1]     = dd == c && dd != b && c != a ? c : e;
+        d[2 * x + 1, 2 * y + 1] = b == dd && b != a && dd != c ? dd : e;
+      }
+    return d;
+  }
+
+  // 팔을 어깨(팔 맨 윗줄 가운데)를 축으로 돌립니다. swing = 손끝이 옆으로 가는 픽셀, depth = 팔 길이 +/- (앞으로 흔든 팔은 카메라 쪽이라 길게).
+  // 1) 팔을 떼어 낸 자리는 몸으로 메움: 치마 가장자리는 서 있을 때 보이는 그대로(팔 안쪽 끝선 자리)라서, 팔이 움직여도 치마 모양이 변하지 않음.
+  // 2) 팔 속살(테두리 뺀 것)만 돌리고, 테두리는 새로 그림: 바깥(투명) 쪽은 팔 바깥 테두리 색, 몸 위는 팔 안쪽 테두리 색.
+  static void RotArm(Bitmap o, int[] arm, double swing, int dy, double depth) {
+    if (Math.Abs(swing) < 0.5) return;
+    // 팔 피부·팔 테두리: 붉은 기가 있는 색만 (치마의 회색 줄 0x868385 같은 색은 빼야 팔과 같이 안 돌아감)
+    Func<Color, bool> Skin = c => c.A > 0 && c.R >= 0x70 && c.R >= c.B && c.R - c.G >= 0x10;
+    Func<Color, bool> Line = c => c.A > 0 && (Dark(c) || (Skin(c) && c.R < 0xA0));   // 테두리 (빨강·자주·검정)
+    Func<Color, bool> Outline = c => !Skin(c) && Dark(c);
+    Color Clear = Color.FromArgb(0, 0, 0, 0);
+    int W = o.Width, H = o.Height;
+    int x0 = arm[0], x1 = arm[1], y0 = arm[2] + dy, y1 = arm[3] + dy;
+    var orig = new Color[W, H];
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) orig[x, y] = o.GetPixel(x, y);
+    var mask = new bool[W, H];
+    int top = -1, bot = -1; double sumX = 0; int nTop = 0;
+    for (int y = Math.Max(0, y0); y <= y1 + 1 && y < H; y++) {
+      int a = -1, b = -1;
+      for (int x = x0; x <= x1; x++) {
+        var c = orig[x, y];
+        bool m = y <= y1 && Skin(c);
+        if (!m && Outline(c))
+          for (int k = 0; k < 4 && !m; k++) {
+            if (k == 2) continue;   // 피부 바로 위 테두리는 소매 끝선이라 팔과 같이 돌리지 않음
+            int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), ny = y + (k == 3 ? -1 : 0);
+            m = nx >= x0 && nx <= x1 && ny >= y0 && ny <= y1 && ny >= 0 && Skin(orig[nx, ny]);
+          }
+        if (m) { if (a < 0) a = x; b = x; }
+      }
+      if (a < 0) continue;
+      while (a - 1 >= 0 && Skin(orig[a - 1, y])) a--;
+      while (b + 1 < W && Skin(orig[b + 1, y])) b++;
+      if (a - 1 >= 0 && Outline(orig[a - 1, y])) a--;
+      if (b + 1 < W && Outline(orig[b + 1, y])) b++;
+      for (int x = a; x <= b; x++) mask[x, y] = true;
+      if (top < 0) top = y;
+      bot = y;
+      if (y == top) { for (int x = a; x <= b; x++) { sumX += x + 0.5; nTop++; } }
+    }
+    if (top < 0) return;
+    double px = sumX / nTop, py = top;
+    int inward = (x0 + x1) / 2 < W / 2 ? 1 : -1;
+    int keep = top + 2;   // 어깨 쪽 두 줄은 남겨 둠: 돌린 팔 위끝이 들려도 어깨와 이어져 보이게
+
+    // 팔 테두리 색 (가장 많이 쓰인 색): 투명에 닿은 것 = 바깥, 몸에 닿은 것 = 안쪽
+    var cntOut = new System.Collections.Generic.Dictionary<int, int>();
+    var cntIn = new System.Collections.Generic.Dictionary<int, int>();
+    for (int y = top; y <= bot; y++) for (int x = 0; x < W; x++) {
+      if (!mask[x, y] || !Line(orig[x, y])) continue;
+      bool toClear = false, toBody = false;
+      for (int k = 0; k < 4; k++) {
+        int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), ny = y + (k == 2 ? 1 : k == 3 ? -1 : 0);
+        if (nx < 0 || nx >= W || ny < 0 || ny >= H || mask[nx, ny]) continue;
+        if (orig[nx, ny].A == 0) toClear = true; else toBody = true;
+      }
+      // 몸 쪽 테두리는 어두운 자주색만 (빨간 테두리는 바깥선이라, 몸 위에 그으면 팔이 빨갛게 떠 보임)
+      var d = toClear ? cntOut : toBody && orig[x, y].R < 0x70 ? cntIn : null;
+      if (d == null) continue;
+      int key = orig[x, y].ToArgb(); int v; d.TryGetValue(key, out v); d[key] = v + 1;
+    }
+    Func<System.Collections.Generic.Dictionary<int, int>, Color, Color> Most = (d, def) => {
+      int best = -1, bk = 0; foreach (var kv in d) if (kv.Value > best) { best = kv.Value; bk = kv.Key; }
+      return best < 0 ? def : Color.FromArgb(bk);
+    };
+    Color lineOut = Most(cntOut, Color.FromArgb(255, 0x7F, 0x26, 0x36)), lineIn = Most(cntIn, Color.FromArgb(255, 0x4F, 0x2A, 0x3F));
+
+    // 1) 팔 자리를 몸으로 메움
+    // 손 아래 몸(치마) 가장자리: 팔 밑 1~4줄에서 가장 바깥 불투명 픽셀
+    int yB = -1, eB = 0; Color edgeC = Color.FromArgb(255, 0x08, 0x0D, 0x17);
+    for (int y = bot + 1; y <= bot + 4 && y < H && yB < 0; y++) {
+      int lo = Math.Max(0, x0 - 3), hi = Math.Min(W - 1, x1 + 3);
+      for (int i = 0; i <= hi - lo; i++) {
+        int x = inward > 0 ? lo + i : hi - i;   // 바깥부터
+        if (orig[x, y].A > 0 && !mask[x, y]) { yB = y; eB = x; if (Dark(orig[x, y])) edgeC = orig[x, y]; break; }
+      }
+    }
+    for (int y = keep; y <= bot; y++) for (int x = 0; x < W; x++) {
+      if (!mask[x, y]) continue;
+      Color inC = Clear, outC = Clear;
+      for (int xx = x + inward; xx >= 0 && xx < W; xx += inward) if (!mask[xx, y]) { inC = orig[xx, y]; break; }
+      for (int xx = x - inward; xx >= 0 && xx < W; xx -= inward) if (!mask[xx, y]) { outC = orig[xx, y]; break; }
+      if (inC.A > 0 && outC.A > 0) { o.SetPixel(x, y, inC); continue; }   // 팔이 몸 안쪽에만 걸친 줄
+      // 팔 안쪽 끝 픽셀(바로 안쪽이 몸) = 서 있을 때 치마가 끝나 보이던 자리: 치마 테두리로. 그 바깥은 비움
+      bool innerEnd = inC.A > 0 && x + inward >= 0 && x + inward < W && !mask[x + inward, y];
+      o.SetPixel(x, y, innerEnd ? edgeC : Clear);
+    }
+
+    // 2) 팔 속살만 떼어 내서 돌림 (8배로 키운 그림에서 가장 가까운 점)
+    int bx0 = Math.Max(0, x0 - 3), bx1 = Math.Min(W - 1, x1 + 3), by0 = top, by1 = Math.Min(H - 1, bot + 1);
+    int bw = bx1 - bx0 + 1, bh = by1 - by0 + 1;
+    var spr = new Color[bw, bh];
+    for (int y = by0; y <= by1; y++) for (int x = bx0; x <= bx1; x++)
+      spr[x - bx0, y - by0] = mask[x, y] && !Line(orig[x, y]) ? orig[x, y] : Clear;
+    var big = Up2(Up2(Up2(spr)));
+    const int K = 8;
+    double len = bot - py + 1;
+    // 두 팔이 같은 각도로 흔들리게: 짧게 보이는 팔(몸 뒤 팔)은 손이 덜 움직임
+    double ang = Math.Atan2(swing, Math.Max(len, 16)), cs = Math.Cos(ang), sn = Math.Sin(ang), kk = (len + depth) / len;
+    int pad = (int)Math.Ceiling(Math.Abs(swing)) + (int)Math.Ceiling(Math.Abs(depth)) + 2;
+    var R = new bool[W, H];
+    int ry0 = Math.Max(0, by0 - pad), ry1 = Math.Min(H - 1, by1 + pad), rx0 = Math.Max(0, bx0 - pad), rx1 = Math.Min(W - 1, bx1 + pad);
+    for (int y = ry0; y <= ry1; y++)
+      for (int x = rx0; x <= rx1; x++) {
+        double vx = x + 0.5 - px, vy = y + 0.5 - py;
+        double ux = vx * cs - vy * sn, uy = (vx * sn + vy * cs) / kk;   // 돌린 걸 되돌리고 늘인 걸 줄여서 원래 팔의 점
+        int gx = (int)Math.Floor((px + ux - bx0) * K), gy = (int)Math.Floor((py + uy - by0) * K);
+        if (gx < 0 || gy < 0 || gx >= bw * K || gy >= bh * K) continue;
+        var c = big[gx, gy];
+        if (c.A > 0) { o.SetPixel(x, y, c); R[x, y] = true; }
+      }
+    // 남겨 둔 어깨 두 줄의 속살도 팔로 침 (테두리가 그 사이를 가르지 않게)
+    for (int y = top; y < keep; y++) for (int x = 0; x < W; x++) if (mask[x, y] && !Line(orig[x, y])) R[x, y] = true;
+
+    // 3) 테두리 새로 그림 (팔 위끝 줄부터, 상하좌우로 닿은 곳)
+    var edge = new bool[W, H];
+    for (int y = Math.Max(keep, ry0); y <= ry1; y++) for (int x = rx0; x <= rx1; x++) {
+      if (R[x, y]) continue;
+      bool touch = false;
+      for (int k = 0; k < 4 && !touch; k++) {
+        int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), ny = y + (k == 2 ? 1 : k == 3 ? -1 : 0);
+        touch = nx >= 0 && nx < W && ny >= 0 && ny < H && R[nx, ny];
+      }
+      edge[x, y] = touch;
+    }
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
+      if (edge[x, y]) o.SetPixel(x, y, o.GetPixel(x, y).A == 0 ? lineOut : lineIn);
+
+    // 외톨이 픽셀 정리: 상하좌우 이웃 중 불투명이 하나 이하인 점은 지움
+    for (int y = Math.Max(1, ry0); y <= Math.Min(H - 2, ry1); y++)
+      for (int x = Math.Max(1, rx0); x <= Math.Min(W - 2, rx1); x++) {
+        if (o.GetPixel(x, y).A == 0) continue;
+        int n = (o.GetPixel(x - 1, y).A > 0 ? 1 : 0) + (o.GetPixel(x + 1, y).A > 0 ? 1 : 0) + (o.GetPixel(x, y - 1).A > 0 ? 1 : 0) + (o.GetPixel(x, y + 1).A > 0 ? 1 : 0);
+        if (n <= 1) o.SetPixel(x, y, Clear);
+      }
+  }
 
   // 팔(또는 머리카락)을 위쪽 기준으로 기울이듯 옮깁니다. 맨 아래 줄에서 swing 픽셀, 맨 위 줄에서 0.
   // part: 옮길 픽셀인지 (팔은 피부색, 머리카락은 머리카락 색)
@@ -147,14 +299,15 @@ public static class HeroWalkMaker3 {
   static readonly int[] TieRgb = { 0x1D2861, 0x997F79, 0x080D17 };   // 넥타이 남색, 집게, 외곽선
   static int RoundAway(double v) { return (int)Math.Round(v, MidpointRounding.AwayFromZero); }
   public static void Make(string dir, string d, int[] legA, int[] legB, int[] armA, int[] armB, int forward,
-                          int lift, int swing, int bob, int sway, int neck, int[] hair, int[] backHair, bool idle, int[] eyes, int[] chest) {
+                          int lift, int swing, int bob, int sway, int neck, int[] hair, int[] backHair, bool idle, int[] eyes, int[] chest, int idleTop) {
     var src = new Bitmap(dir + "\\" + d + ".png");
     int W = src.Width, H = src.Height;
     var px = new Color[W, H];
     for (int x = 0; x < W; x++) for (int y = 0; y < H; y++) px[x, y] = src.GetPixel(x, y);
     src.Dispose();
     if (eyes != null) CloseEyes(px, eyes);
-    int bodyTop = Math.Min(legA[2], legB[2]);
+    // 숨쉬기는 예전 경계(idleTop) 그대로: 걷기 다리 범위를 치마 밑단까지 올려도 숨쉬기 그림은 바뀌지 않게
+    int bodyTop = idle && idleTop > 0 ? idleTop : Math.Min(legA[2], legB[2]);
 
     // 머리카락은 따로 떼어 둡니다
     var isHair = new bool[W, H];
@@ -181,7 +334,7 @@ public static class HeroWalkMaker3 {
 
       // 1) 다리 (그대로) + 몸통이 올라가서 생긴 틈은 다리 맨 윗줄을 늘려 채움
       for (int x = 0; x < W; x++) for (int y = bodyTop; y < H; y++) if (basePx[x, y].A > 0) o.SetPixel(x, y, basePx[x, y]);
-      for (int y = bodyTop + ty; y < bodyTop; y++) for (int x = 0; x < W; x++) if (basePx[x, bodyTop].A > 0) set(x, y, basePx[x, bodyTop]);
+      if (idle) for (int y = bodyTop + ty; y < bodyTop; y++) for (int x = 0; x < W; x++) if (basePx[x, bodyTop].A > 0) set(x, y, basePx[x, bodyTop]);   // 걷기는 아래에서 다리 전체를 고르게 늘림 (한 줄만 늘리면 줄무늬)
       if (!idle) {
         // 디딘 발은 몸 뒤로, 공중에 든 발은 앞으로 보낸다. 무릎은 제자리에 둔다.
         int[] stride = { -2, 0, 2, 3, 2, 0, -2, -3 };
@@ -191,13 +344,17 @@ public static class HeroWalkMaker3 {
         foreach (var L in new[] { legA, legB }) {
           int sign = L == legA ? 1 : -1;
           int legLift = side == sign ? lift * amt / 2 : 0;
-          for (int x = L[0]; x <= L[1]; x++) for (int y = L[2]; y <= L[3] + 1 && y < H; y++) {
-            int t2 = y - legLift;
-            if (t2 < L[2] || basePx[x, y].A == 0) continue;
+          for (int x = L[0]; x <= L[1]; x++) { int prevT = int.MinValue; for (int y = L[2]; y <= L[3] + 1 && y < H; y++) {
+            int t2 = y - (int)Math.Round(legLift * (double)(y - L[2]) / (L[3] - L[2]), MidpointRounding.AwayFromZero);   // 발은 끝까지, 허벅지는 조금만 들어서 무릎이 굽는 느낌 (통째로 올리면 종아리가 짧아져 보임)
+            t2 += (int)Math.Round(ty * (1.0 - (double)(y - L[2]) / (L[3] - L[2])), MidpointRounding.AwayFromZero);   // 다리 윗부분은 몸통을 따라 오르내리고 발은 바닥에: 몸이 올라가면 다리가 고르게 늘어남
+            if (t2 < L[2] + ty || basePx[x, y].A == 0) { prevT = int.MinValue; continue; }
             double reach = (double)(t2 - L[2]) / (L[3] - legLift - L[2]);
             int dx = (int)Math.Round(forward * sign * stride[f] * Math.Min(1.0, reach));
-            set(x + dx, t2, basePx[x, y]);
-          }
+            int dy = (int)Math.Round(0.5 * dx * forward * (d.StartsWith("south") ? 1 : -1), MidpointRounding.AwayFromZero);   // 앞으로 내민 발은 카메라 쪽(앞모습이면 아래), 뒤로 뺀 발은 반대쪽: 옆으로만 움직이면 두 발이 가운데로 모여 엇갈려 보임
+            if (prevT != int.MinValue) for (int gy = prevT + 1; gy < t2 + dy; gy++) set(x + dx, gy, basePx[x, y]);   // 아래로 밀려 빈 줄은 메움
+            set(x + dx, t2 + dy, basePx[x, y]);
+            prevT = t2 + dy;
+          } }
         }
       }
 
@@ -267,8 +424,9 @@ public static class HeroWalkMaker3 {
       // 5) 팔
       if (side != 0) {
         int armSwing = swing * amt / 2;
-        if (armA != null) Swing(o, armA, side * forward * armSwing, ty);
-        if (armB != null) Swing(o, armB, -side * forward * armSwing, ty);
+        double sA = side * forward * armSwing, sB = -sA, face = d.StartsWith("south") ? 1 : -1;
+        if (armA != null) RotArm(o, armA, sA, ty, Math.Sign(sA * forward) * face);   // 앞으로 흔든 팔은 1px 길게 (카메라 쪽)
+        if (armB != null) RotArm(o, armB, sB, ty, Math.Sign(sB * forward) * face);
       }
 
       // 6) 양옆 머리카락: 뿌리는 머리를 따라가고 끝으로 갈수록 늦게·옆으로 흔들림. 몸 뒤에 그립니다
@@ -311,12 +469,13 @@ foreach ($mode in 'walk', 'idle', 'blink', 'walkblink') {
   $sw = $(if ($closed) { $eyesSW } else { $null })
   $se = $(if ($closed) { $eyesSE } else { $null })
 # 가슴·넥타이: 가슴 상자, 매듭 상자, 넥타이 상자 (x0,x1,y0,y1 씩), 넥타이 자리를 메울 옷 쪽. 남동은 남서를 좌우로 뒤집은 숫자 (x → 79 - x)
-$chestSW = @(22, 39, 60, 71,  29, 33, 59, 63,  27, 31, 64, 74,   1)
-$chestSE = @(40, 57, 60, 71,  46, 50, 59, 63,  48, 52, 64, 74,  -1)
+# 가슴 상자는 63줄부터: 60~62줄은 목 아래 어깨·깃이라, 거기까지 튀면 어깨 선만 끊겨 움직이는 것처럼 보임
+$chestSW = @(22, 39, 63, 71,  29, 33, 59, 63,  27, 31, 64, 74,   1)
+$chestSE = @(40, 57, 63, 71,  46, 50, 59, 63,  48, 52, 64, 74,  -1)
 #                                       다리 A           다리 B           팔 A             팔 B            앞쪽                        목   양옆 머리카락 상자 (x0,x1,y0,y1 ...)        등 뒤 머리카락 상자
-[HeroWalkMaker3]::Make($dir, 'south-west', @(25,34,88,95), @(35,44,89,97), @(40,49,62,79), @(19,27,68,76), -1, $lift, $swing, $bob, $sway, 57, @(56,72,38,76, 4,19,50,68),                $null,          $idle, $sw, $chestSW)
-[HeroWalkMaker3]::Make($dir, 'south-east', @(45,54,88,95), @(35,44,89,97), @(30,39,62,79), @(52,60,68,76),  1, $lift, $swing, $bob, $sway, 57, @(62,79,54,76, 28,34,53,64),                $null,          $idle, $se, $chestSE)   # 기본 그림(남서)을 좌우로 뒤집은 숫자
+[HeroWalkMaker3]::Make($dir, 'south-west', @(23,34,85,95), @(35,44,85,97), @(40,49,62,79), @(19,27,68,76), -1, $lift, $swing, $bob, $sway, 57, @(56,72,38,76, 4,19,50,68),                $null,          $idle, $sw, $chestSW, 88)
+[HeroWalkMaker3]::Make($dir, 'south-east', @(45,56,85,95), @(35,44,85,97), @(30,39,62,79), @(52,60,68,76),  1, $lift, $swing, $bob, $sway, 57, @(62,79,54,76, 28,34,53,64),                $null,          $idle, $se, $chestSE, 88)   # 기본 그림(남서)을 좌우로 뒤집은 숫자
   if ($closed) { continue }   # 뒷모습은 눈이 안 보임
-[HeroWalkMaker3]::Make($dir, 'north-east', @(37,43,83,90), @(44,52,87,94), @(47,58,58,78), @(33,37,62,70),  1, $lift, $swing, $bob, $sway, 58, @(6,21,40,75, 22,31,56,70, 60,72,46,64),  $null,          $idle, $null, $null)
-[HeroWalkMaker3]::Make($dir, 'north-west', @(30,38,82,90), @(39,48,82,89), @(23,31,60,72), @(47,55,60,69), -1, $lift, $swing, $bob, $sway, 57, @(10,23,40,72, 56,66,48,64),               @(29,42,56,80), $idle, $null, $null)
+[HeroWalkMaker3]::Make($dir, 'north-east', @(36,43,81,90), @(44,52,81,94), @(47,58,58,78), @(33,37,62,70),  1, $lift, $swing, $bob, $sway, 58, @(6,21,40,75, 22,31,56,70, 60,72,46,64),  $null,          $idle, $null, $null, 83)
+[HeroWalkMaker3]::Make($dir, 'north-west', @(30,38,80,90), @(39,48,80,89), @(23,31,60,72), @(47,55,60,69), -1, $lift, $swing, $bob, $sway, 57, @(10,23,40,72, 56,66,48,64),               @(29,42,56,80), $idle, $null, $null, 82)
 }
