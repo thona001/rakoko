@@ -337,7 +337,7 @@ public static class HeroWalkMaker3 {
       if (idle) for (int y = bodyTop + ty; y < bodyTop; y++) for (int x = 0; x < W; x++) if (basePx[x, bodyTop].A > 0) set(x, y, basePx[x, bodyTop]);   // 걷기는 아래에서 다리 전체를 고르게 늘림 (한 줄만 늘리면 줄무늬)
       if (!idle) {
         // 디딘 발은 몸 뒤로, 공중에 든 발은 앞으로 보낸다. 무릎은 제자리에 둔다.
-        int[] stride = { -2, 0, 2, 3, 2, 0, -2, -3 };
+        int[] stride = { -3, 0, 3, 5, 3, 0, -3, -5 };   // 보폭 ±5: 몸이 가는 거리에 비해 발이 덜 미끄러지게 (걷기 속도 0.9, 1초 14장과 맞춤)
         foreach (var leg in new[] { legA, legB })
           for (int x = leg[0]; x <= leg[1]; x++)
             for (int y = leg[2]; y <= leg[3] + 1 && y < H; y++) o.SetPixel(x, y, Clear);

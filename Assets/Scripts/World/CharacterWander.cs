@@ -9,7 +9,7 @@ namespace PhotoIdle
     public partial class CharacterWander : MonoBehaviour, IPointerClickHandler
     {
         public IsoRoom room;
-        public float walkSpeed = 1.1f;
+        public float walkSpeed = 0.9f;   // 걷기 그림 (보폭 ±5px, 1초 14장) 과 맞춰 발이 덜 미끄러지게
 
         /// <summary>말풍선이 뜨는 높이 (발 기준, 유닛). 주인공 그림 크기에 맞춰 정해집니다.</summary>
         public static float HeadHeight = 1.15f;
@@ -58,12 +58,11 @@ namespace PhotoIdle
         // 라코코는 버튜버: 혼잣말·반응이 방송하는 사람 말투
         static readonly string[] IdleLines =
         {
-            "오늘 방송 뭐 하지~", "조금만 쉬자", "다들 보고 있어?", 
+            "오늘 방송 뭐 하지~", "조금만 쉬자", "다들 뭐해?", 
             "라코코 등장~!", "오늘 방송 몇 시에 켜지?", "키몽이들은 뭐 하고 있을까~", "히히 키몽이들 보고싶다", 
             "오늘은 노래 방송 할까?", "게임 방송도 재밌겠다!", "썸네일 뭐로 하지…", 
-            "새 의상 공개 언제 하지?", "목 풀어야지~ 아아아~", "팬아트 너무 좋아…!", 
-            "구독자 이벤트 뭐 하지?", "오늘도 와줘서 고마워!", "코코 귀엽다고? 알지~", 
-            "마이크 테스트, 하나 둘~","카페 구경 해야지~", "오늘 운세는 어떠려나~", "라동부한테 연락 왔나?", "아츄츄… 화장실 추워!",
+            "새 의상 공개 언제 하지?", "구독자 이벤트 뭐 하지?", "오늘도 와줘서 고마워!", "코코 귀엽다고? 알지~", 
+            "마이크 테스트, 하나 둘~", "오늘 운세는 어떠려나~", "라동부한테 연락 왔나?",
         };
         static readonly string[] TapLines =
         {

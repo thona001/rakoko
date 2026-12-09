@@ -34,7 +34,7 @@ namespace PhotoIdle
 
         static readonly string[] ComputerLines =
         {
-            "타닥타닥…", "유튜브 댓글 확인해야지~", "다음 썸네일 뭐로 하지?",
+            "타닥타닥…", "유튜브 댓글 확인해야지~", "다음 썸네일 뭐로 하지?", "팬아트 너무 귀엽다!", 
             "카페 구경 중~", "키몽이들 팬아트 보는 중!", "다시보기 올려야지", "다음 컨텐츠는 이거야!",
             "그림 연습 조금만…", "카페 공지 올려야지", "모캡 움직임 체크!", "새 컴퓨터 빠르다~",
         };
@@ -603,7 +603,7 @@ namespace PhotoIdle
                 // 서서 핸드폰 볼 때는 숨쉬기 (주사·먹기는 가만히)
                 if (_phoneHold) _breathTime += Time.deltaTime * _breathRate;
                 var s = sprites.Breathing(_dir, _phoneHold ? _breathTime : 0f, Blinking());
-                body.sprite = HoldFrame(s, _dir, _eating != null ? _biteLift : _injecting ? _shotLift : 0, out var grip, _injecting && _shotLift >= 0, _phoneHold);   // 주사: 펜을 가슴 앞으로 모아 들면 가슴이 눌려 올라감
+                body.sprite = HoldFrame(s, _dir, _eating != null ? _biteLift : _injecting ? _shotLift : 0, out var grip, _injecting && _shotLift >= 0, _phoneHold, _eating != null);   // 주사: 펜을 가슴 앞으로 모아 들면 가슴이 눌려 올라감
                 if (_phoneHold || _injecting) phone = grip;
                 else if (_food != null && grip.HasValue)
                 {
@@ -667,25 +667,26 @@ namespace PhotoIdle
 
         // ───────── 핸드폰 (서서 / 침대에서) ─────────
 
-        static readonly Dictionary<(Sprite, int, bool, bool), (Sprite s, Vector2 phone, bool visible)> _holdFrames = new Dictionary<(Sprite, int, bool, bool), (Sprite, Vector2, bool)>();
+        static readonly Dictionary<(Sprite, int, bool, bool, bool), (Sprite s, Vector2 phone, bool visible)> _holdFrames = new Dictionary<(Sprite, int, bool, bool, bool), (Sprite, Vector2, bool)>();
         SpriteRenderer _handPhone, _bedPhoneArm;
 
-        /// <summary>두 손을 가슴 앞으로 모아 (주사 펜·음식) 또는 화면 쪽 한 손으로 (oneHand: 핸드폰) 든 몸 그림. phone = 든 물건 자리 (몸 로컬, 유닛), 뒷모습이면 null (몸에 가려짐).</summary>
-        static Sprite HoldFrame(Sprite s, string dir, int lift, out Vector2? phone, bool squeeze = false, bool oneHand = false)
+        /// <summary>두 손을 가슴 앞으로 모아 (주사 펜·음식) 또는 화면 쪽 한 손으로 (oneHand: 핸드폰), 두 팔로 가슴 앞에서 (food: 먹기) 든 몸 그림. phone = 든 물건 자리 (몸 로컬, 유닛), 뒷모습이면 null (몸에 가려짐).</summary>
+        static Sprite HoldFrame(Sprite s, string dir, int lift, out Vector2? phone, bool squeeze = false, bool oneHand = false, bool food = false)
         {
             phone = null;
             if (s == null || !TryRig(dir, HeroArms.Pose.Type, out var rig)) return s;
-            if (!_holdFrames.TryGetValue((s, lift, squeeze, oneHand), out var f) || f.s == null)
+            if (!_holdFrames.TryGetValue((s, lift, squeeze, oneHand, food), out var f) || f.s == null)
             {
                 var px = ReadPixels(s);
                 if (px == null) return s;
                 float x, y; bool visible;
                 var drawn = oneHand ? HeroArms.HoldPhone(px, rig, out x, out y, out visible)
+                          : food ? HeroArms.HoldFood(px, rig, lift, out x, out y, out visible)
                                     : HeroArms.Hold(px, rig, lift, out x, out y, out visible, squeeze);
                 // 위에서 센 픽셀 → 스프라이트 피벗 기준 로컬 (1px 단위로)
                 var local = new Vector2(Mathf.Round(x - s.pivot.x), Mathf.Round(HeroArms.H - y - s.pivot.y)) / s.pixelsPerUnit;
                 f = (MakeSprite(drawn, s, "_phone"), local, visible);
-                _holdFrames[(s, lift, squeeze, oneHand)] = f;
+                _holdFrames[(s, lift, squeeze, oneHand, food)] = f;
             }
             if (f.visible) phone = f.phone;
             return f.s;

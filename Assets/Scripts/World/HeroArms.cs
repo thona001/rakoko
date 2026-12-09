@@ -95,7 +95,8 @@ namespace PhotoIdle
             if (pose == Pose.Type) Cut(px, rig.ox0, rig.ox1, rig.oCut, rig.oBottom, outline);
             float hx, hy;
             Hand(rig, handDX, handDY, out hx, out hy);
-            Forearm(px, rig.elbowX, rig.elbowY, hx - 0.5f, hy - 0.5f, skin, outline, shade);
+            if (rig.front) Forearm(px, rig.elbowX, rig.elbowY, hx - 0.5f, hy - 0.5f, skin, outline, shade);
+            else ForearmBehind(px, rig.elbowX, rig.elbowY, hx - 0.5f, hy - 0.5f, skin, outline, shade);
             return px;
         }
 
@@ -118,7 +119,7 @@ namespace PhotoIdle
                 // 보이는 손 하나: 2 = 살짝 듦, 3 = 옆 키를 누름
                 if (variant == 2) hy -= 1.5f;
                 if (variant == 3) { hx += 0.8f * rig.dirX; hy += 0.4f; }
-                Forearm(px, rig.elbowX, rig.elbowY, hx, hy, skin, outline, shade);
+                ForearmBehind(px, rig.elbowX, rig.elbowY, hx, hy, skin, outline, shade);
                 return px;
             }
 
@@ -184,12 +185,72 @@ namespace PhotoIdle
         {
             if (!rig.front) return Hold(src, rig, 0, out phoneX, out phoneY, out visible);
             var px = (int[])src.Clone();
+            if (rig.dirX < 0) { TiltHead(px); src = px; px = (int[])src.Clone(); }   // 남서 (서서 핸드폰은 늘 이 방향): 고개를 보는 쪽으로 살짝 숙임
             int skin, outline, shade;
             Colors(src, rig, out skin, out outline, out shade);
             Cut(px, rig.fx0, rig.fx1, rig.fCut, rig.fBottom, outline);
             Forearm(px, rig.elbowX, rig.elbowY, rig.phoneX, rig.phoneY, skin, outline, shade);
             phoneX = rig.phoneX; phoneY = rig.phoneY - 3f; visible = true;
             return px;
+        }
+
+        /// <summary>
+        /// 먹기: 두 손으로 음식 양옆을 잡고, 두 아래팔이 모두 가슴 앞을 가로지릅니다 (앞모습). 가슴은 팔에 눌려 2px 올라감.
+        /// 한입 들 때(lift) 팔꿈치도 절반만큼 같이 듭니다. 뒷모습은 Hold 와 같음. (foodX, foodY) = 음식 놓을 손 자리 (위에서 센 픽셀).
+        /// </summary>
+        public static int[] HoldFood(int[] src, Rig rig, int lift, out float foodX, out float foodY, out bool visible)
+        {
+            if (!rig.front) return Hold(src, rig, lift, out foodX, out foodY, out visible);
+            var px = (int[])src.Clone();
+            int skin, outline, shade;
+            Colors(src, rig, out skin, out outline, out shade);
+            Cut(px, rig.fx0, rig.fx1, rig.fCut, rig.fBottom, outline);
+            Cut(px, rig.ox0, rig.ox1, rig.oCut, rig.oBottom, outline);
+            LiftChest(px, rig);
+            LiftChest(px, rig);
+            float s = rig.oKeyX >= rig.keyX ? 1f : -1f, gap = 4.5f, rise = lift * 0.5f + 1f;
+            float cx = (rig.keyX + rig.oKeyX) * 0.5f, cy = (rig.keyY < rig.oKeyY ? rig.keyY : rig.oKeyY) - 4f - lift;
+            Forearm(px, rig.oTuckX, rig.oTuckY - rise, cx + gap * s, cy, skin, outline, shade);
+            Forearm(px, rig.elbowX, rig.elbowY - rise, cx - gap * s, cy + 1f, skin, outline, shade);
+            foodX = cx; foodY = cy; visible = true;
+            return px;
+        }
+
+        // 고개 숙이기 (남서 앞모습): 줄 묶음별로 보는 쪽(왼쪽)으로 옮길 픽셀 수. (0번 숨쉬기 그림에서 이 줄까지, 이만큼).
+        // 눈·입·볼이 있는 줄(37~55)은 한 묶음이라 얼굴 모양은 그대로, 옮기는 양이 바뀌는 곳은 머리카락 줄과 턱 밑 줄.
+        static readonly int[] TiltBands = { 9, 5, 19, 4, 29, 3, 36, 2, 55, 1 };
+        const int TiltNeck = 57, TiltTop = 3;   // 목 줄 (이 줄까지가 머리), 0번 숨쉬기 그림의 정수리 줄 (숨쉬면 머리가 1px 오르내려서 이걸로 맞춤)
+
+        /// <summary>
+        /// 핸드폰을 내려다보는 고개 (남서): 목 줄 위 가로줄을 통째로 왼쪽으로 옮김 (위로 갈수록 많이 → 약 5도 기울어짐).
+        /// 픽셀을 다시 그리지 않아서 색·모양이 그대로이고 없어지거나 생기는 픽셀이 없음.
+        /// 목 아래로 늘어진 뒤쪽(오른쪽) 머리카락·리본 끈도 1px 같이 옮겨 이음매가 끊기지 않게: 몸과 사이의 빈 칸으로 밀어 넣어 몸 픽셀은 그대로.
+        /// </summary>
+        static void TiltHead(int[] px)
+        {
+            int top = -1;
+            for (int y = 0; y < H && top < 0; y++) for (int x = 0; x < W; x++) if (A(px[y * W + x]) != 0) { top = y; break; }
+            if (top < 0) return;
+            int dy = top - TiltTop, seam = TiltNeck + dy;
+            var src = (int[])px.Clone();
+            for (int y = 0; y <= seam && y < H; y++)
+            {
+                int sh = 0;
+                for (int b = 0; b + 1 < TiltBands.Length; b += 2) if (y - dy <= TiltBands[b]) { sh = TiltBands[b + 1]; break; }
+                if (sh == 0) continue;
+                for (int x = 0; x < W; x++) px[y * W + x] = x + sh < W ? src[y * W + x + sh] : 0;
+            }
+            for (int y = seam + 1; y < H; y++)
+            {
+                int g = -1;
+                for (int x = 50; x < W; x++) if (A(px[y * W + x]) == 0) { g = x; break; }
+                if (g < 0) continue;
+                bool any = false;
+                for (int x = g + 1; x < W; x++) if (A(px[y * W + x]) != 0) { any = true; break; }
+                if (!any) continue;
+                for (int x = g; x < W - 1; x++) px[y * W + x] = px[y * W + x + 1];
+                px[y * W + W - 1] = 0;
+            }
         }
 
         /// <summary>가슴 상자 안의 옷 픽셀 (살색·팔 테두리 빼고: 빨강이 파랑보다 뚜렷이 큰 색이 살).</summary>
@@ -269,6 +330,23 @@ namespace PhotoIdle
         /// 팔꿈치 (ex, ey) 에서 손 (hx, hy) 까지 아래팔과 손: 테두리 → 피부, 아래쪽 가장자리 한 줄은 그늘.
         /// 손은 팔보다 조금 굵게.
         /// </summary>
+        /// <summary>뒷모습: 앞으로 뻗은 아래팔은 몸 뒤라서, 몸 실루엣 바깥 (그 줄의 맨 왼쪽·오른쪽 불투명 픽셀 너머) 으로 나온 곳만 보입니다 (머리·리본 위에 그리지 않음).</summary>
+        static void ForearmBehind(int[] px, float ex, float ey, float hx, float hy, int skin, int outline, int shade)
+        {
+            var arm = (int[])px.Clone();
+            Forearm(arm, ex, ey, hx, hy, skin, outline, shade);
+            for (int y = 0; y < H; y++)
+            {
+                int mn = W, mx = -1;
+                for (int x = 0; x < W; x++) if (A(px[y * W + x]) != 0) { if (x < mn) mn = x; mx = x; }
+                for (int x = 0; x < W; x++)
+                {
+                    int i = y * W + x;
+                    if (arm[i] != px[i] && A(px[i]) == 0 && (x < mn || x > mx)) px[i] = arm[i];
+                }
+            }
+        }
+
         static void Forearm(int[] px, float ex, float ey, float hx, float hy, int skin, int outline, int shade)
         {
             Segment(px, null, ex, ey, hx, hy, 2.3f, outline);

@@ -194,7 +194,7 @@ namespace PhotoIdle
         }
 
         /// <summary>걷기 프레임. 그 방향 걷기가 없으면 서 있는 그림.</summary>
-        public Sprite Walk(string dir, float time, bool eyesClosed = false, float fps = 12f)
+        public Sprite Walk(string dir, float time, bool eyesClosed = false, float fps = 14f)
         {
             if (!_walk.TryGetValue(dir, out var frames)) return Idle(dir);
             if (eyesClosed && _walkClosed.TryGetValue(dir, out var closed)) frames = closed;
