@@ -348,7 +348,7 @@ namespace PhotoIdle
 
             // 봉투를 열면 음식이 쏙
             bag.Open();
-            AudioManager.Play(Sfx.Open, 0.8f);
+            AudioManager.Play(Sfx.Food, 0.8f);   // 봉투 바스락 → 0.35초 뒤 음식이 다 올라올 때 뽁
             GameUI.I?.ShowBubble(transform, food != null ? food.name + "!" : "뭐가 왔을까~", 1.4f);
             _food = new GameObject("Food").AddComponent<SpriteRenderer>();
             _food.sprite = food != null ? DeliveryBag.FoodSprite(food.id) : null;

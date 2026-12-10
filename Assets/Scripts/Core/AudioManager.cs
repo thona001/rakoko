@@ -4,7 +4,7 @@ using UnityEngine;
 namespace PhotoIdle
 {
     /// <summary>효과음 종류. 이름이 Resources/Audio/sfx_{소문자 이름}.wav 와 맞아야 합니다.</summary>
-    public enum Sfx { Click, Open, Close, Book, Toggle, Tick, Coin, Coins, Reveal, Rare, Error }
+    public enum Sfx { Click, Open, Close, Book, Toggle, Tick, Coin, Coins, Reveal, Rare, Error, Menu, Food }
 
     /// <summary>
     /// 배경음악과 효과음.

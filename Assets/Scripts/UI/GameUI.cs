@@ -175,13 +175,13 @@ namespace PhotoIdle
             UISkin.Icon(clockPanel, "clock", new Vector2(0, 1), new Vector2(10, -14));
 
             // 하단 버튼 (왼쪽부터 상점 · 배달시키기 · 룰렛 · 코코와의 추억). 왼쪽 아래 게이지 오른쪽 빈 곳의 가운데에 나란히
-            var shopBtn = AddButton(_hudLayer, "상점", 36, () => OpenPanel(_shopPanel), out _, icon: "shop", sfx: Sfx.Open);
+            var shopBtn = AddButton(_hudLayer, "상점", 36, () => OpenPanel(_shopPanel), out _, icon: "shop", sfx: Sfx.Menu);
             Place((RectTransform)shopBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-425, 32), new Vector2(350, 116));
-            var deliveryBtn = AddButton(_hudLayer, "배달시키기", 36, () => OpenPanel(_deliveryPanel), out _, icon: "delivery", sfx: Sfx.Open);
+            var deliveryBtn = AddButton(_hudLayer, "배달시키기", 36, () => OpenPanel(_deliveryPanel), out _, icon: "delivery", sfx: Sfx.Menu);
             Place((RectTransform)deliveryBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-59, 32), new Vector2(350, 116));
-            var gachaBtn = AddButton(_hudLayer, "룰렛", 36, () => OpenPanel(_gachaPanel), out _, icon: "camera", sfx: Sfx.Open);
+            var gachaBtn = AddButton(_hudLayer, "룰렛", 36, () => OpenPanel(_gachaPanel), out _, icon: "camera", sfx: Sfx.Menu);
             Place((RectTransform)gachaBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(307, 32), new Vector2(350, 116));
-            var albumBtn = AddButton(_hudLayer, "코코와의 추억", 36, () => OpenPanel(_albumPanel), out _, icon: "book", sfx: Sfx.Book);
+            var albumBtn = AddButton(_hudLayer, "코코와의 추억", 36, () => OpenPanel(_albumPanel), out _, icon: "book", sfx: Sfx.Menu);
             Place((RectTransform)albumBtn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(673, 32), new Vector2(350, 116));
 
             // 왼쪽 아래: 배고픔·목마름 게이지 (GameUI.Needs.cs), 그 위에 안내 문구

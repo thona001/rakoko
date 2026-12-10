@@ -10,7 +10,8 @@ namespace PhotoIdle.EditorTools
     /// 다시 만들려면: 원본 .ogg 를 Assets/_SoundCandidates 에 복사한 뒤 PhotoIdle.EditorTools.SoundTrimmer.Run() 실행.
     ///   kenney_interface-sounds: minimize_001, toggle_001, tick_004, confirmation_002, error_007
     ///   kenney_rpg-audio:        bookOpen, handleCoins, bookFlip3
-    ///   ElevenLabs 효과음(2026-12): el_click, el_open, el_coin (.mp3, 확장자까지 적음)
+    ///   ElevenLabs 효과음(2026-12): el_click, el_open, el_coin, el_menu (.mp3, 확장자까지 적음)
+    ///   sfx_food 는 Picks 밖에서 한 번 만듦: el_food.mp3 의 1.9초부터 잘라 Trim(0.6초) (끝의 바스락 + 뽁만 씀)
     /// </summary>
     public static class SoundTrimmer
     {
@@ -30,6 +31,7 @@ namespace PhotoIdle.EditorTools
             ("bookFlip3",        "sfx_reveal",  0.4f),
             ("confirmation_002", "sfx_rare",    0.8f),
             ("error_007",        "sfx_error",   0.4f),
+            ("el_menu.mp3",      "sfx_menu",    0.15f),
         };
 
         public static string Run()
