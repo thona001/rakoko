@@ -436,8 +436,7 @@ namespace PhotoIdle
         {
             if (_room == null || _contents == null) return;
             Vector2Int? heroCell = _hero != null ? _room.WorldToCell(_hero.transform.position) : (Vector2Int?)null;
-            var bag = DeliveryBag.Spawn(_contents, _room, d, heroCell);
-            if (bag != null) AudioManager.Play(Sfx.Open, 0.5f);
+            DeliveryBag.Spawn(_contents, _room, d, heroCell);   // 소리는 살 때 나는 계산대 소리 하나만 (GameUI.BuyItem)
         }
 
         static void SetupCamera()

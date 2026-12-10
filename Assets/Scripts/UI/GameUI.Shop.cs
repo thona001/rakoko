@@ -237,7 +237,7 @@ namespace PhotoIdle
         void BuyItem(ShopItem item)
         {
             if (!GM.Buy(item)) { AudioManager.Play(Sfx.Error); return; }
-            AudioManager.Play(Sfx.Coins);
+            AudioManager.Play(item.Consumable ? Sfx.Pay : Sfx.Coins);   // 배달 음식은 계산대 소리
             if (item.Consumable) CharacterWander.Hero?.Fed(item);   // 배달 시켰다~ (봉투가 방에 놓임)
             RefreshShop();
             RefreshDelivery();

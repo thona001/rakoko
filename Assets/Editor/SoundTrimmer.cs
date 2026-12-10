@@ -12,6 +12,7 @@ namespace PhotoIdle.EditorTools
     ///   kenney_rpg-audio:        bookOpen, handleCoins, bookFlip3
     ///   ElevenLabs 효과음(2026-12): el_click, el_open, el_coin, el_menu (.mp3, 확장자까지 적음)
     ///   sfx_food 는 Picks 밖에서 한 번 만듦: el_food.mp3 의 1.9초부터 잘라 Trim(0.6초) (끝의 바스락 + 뽁만 씀)
+    ///   sfx_pay 도 Picks 밖: el_reg.mp3 를 Trim(0.7초) + 끝 30% 페이드 (청량한 계산대 종소리)
     /// </summary>
     public static class SoundTrimmer
     {
