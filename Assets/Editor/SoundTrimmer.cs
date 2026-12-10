@@ -8,8 +8,9 @@ namespace PhotoIdle.EditorTools
     /// Kenney 사운드 팩(CC0)에서 고른 효과음을 다듬어 Assets/Resources/Audio/*.wav 로 저장합니다.
     /// 앞뒤 무음을 잘라내고, 모노로 합치고, 작은 소리는 크기를 맞추고, 끝을 짧게 페이드아웃합니다.
     /// 다시 만들려면: 원본 .ogg 를 Assets/_SoundCandidates 에 복사한 뒤 PhotoIdle.EditorTools.SoundTrimmer.Run() 실행.
-    ///   kenney_interface-sounds: drop_002, maximize_009, minimize_001, toggle_001, tick_004, glass_002, confirmation_002, error_007
+    ///   kenney_interface-sounds: minimize_001, toggle_001, tick_004, confirmation_002, error_007
     ///   kenney_rpg-audio:        bookOpen, handleCoins, bookFlip3
+    ///   ElevenLabs 효과음(2026-12): el_click, el_open, el_coin (.mp3, 확장자까지 적음)
     /// </summary>
     public static class SoundTrimmer
     {
@@ -18,13 +19,13 @@ namespace PhotoIdle.EditorTools
         // (원본, 저장 이름, 최대 길이 초)
         static readonly (string src, string dst, float maxLen)[] Picks =
         {
-            ("drop_002",         "sfx_click",   0.25f),
-            ("maximize_009",     "sfx_open",    0.4f),
+            ("el_click.mp3",     "sfx_click",   0.25f),
+            ("el_open.mp3",      "sfx_open",    0.7f),
             ("minimize_001",     "sfx_close",   0.4f),
             ("bookOpen",         "sfx_book",    0.4f),
             ("toggle_001",       "sfx_toggle",  0.3f),
             ("tick_004",         "sfx_tick",    0.15f),
-            ("glass_002",        "sfx_coin",    0.3f),
+            ("el_coin.mp3",      "sfx_coin",    0.6f),
             ("handleCoins",      "sfx_coins",   0.9f),
             ("bookFlip3",        "sfx_reveal",  0.4f),
             ("confirmation_002", "sfx_rare",    0.8f),
@@ -37,7 +38,7 @@ namespace PhotoIdle.EditorTools
             var log = new System.Text.StringBuilder();
             foreach (var p in Picks)
             {
-                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(Src + p.src + ".ogg");
+                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(Src + p.src + (Path.HasExtension(p.src) ? "" : ".ogg"));
                 if (clip == null) { log.AppendLine("없음: " + p.src); continue; }
                 var mono = Trim(clip, p.maxLen, out float seconds);
                 WriteWav(Dst + p.dst + ".wav", mono, clip.frequency);
