@@ -50,9 +50,9 @@ namespace PhotoIdle
                 if (tex != front || d == FrontDir)
                     set._idle[d] = Art.Load($"{folder}/{d}", pivot, HeroPPU);
 
-                var walk = LoadFrames(folder, $"walk_{d}", pivot);
+                var walk = LoadFrames(folder, $"walk_{d}", pivot, tex.height);
                 if (walk.Length > 0) set._walk[d] = walk;
-                var walkClosed = LoadFrames(folder, $"walk_blink_{d}", pivot);
+                var walkClosed = LoadFrames(folder, $"walk_blink_{d}", pivot, tex.height);
                 if (walkClosed.Length == walk.Length && walkClosed.Length > 0) set._walkClosed[d] = walkClosed;
                 // 의자에 앉은 그림: 서 있는 그림과 같은 피벗 (윗몸이 같은 자리, 몸을 내리는 건 게임 코드)
                 if (Resources.Load<Texture2D>($"Art/{folder}/sit_{d}") != null)
@@ -60,9 +60,9 @@ namespace PhotoIdle
                 if (Resources.Load<Texture2D>($"Art/{folder}/sit_blink_{d}") != null)
                     set._sitClosed[d] = Art.Load($"{folder}/sit_blink_{d}", pivot, HeroPPU);
 
-                var breath = LoadFrames(folder, $"idle_{d}", pivot);
+                var breath = LoadFrames(folder, $"idle_{d}", pivot, tex.height);
                 if (breath.Length > 0) set._breath[d] = breath;
-                var closed = LoadFrames(folder, $"idle_blink_{d}", pivot);
+                var closed = LoadFrames(folder, $"idle_blink_{d}", pivot, tex.height);
                 if (closed.Length == breath.Length && closed.Length > 0) set._breathClosed[d] = closed;
             }
             set.MakeSleepFrames();
@@ -163,13 +163,15 @@ namespace PhotoIdle
         public bool SleepNeedsMirror(bool back) => (back ? _sleepBackFlip : _sleepFlip) == null;
 
         /// <summary>{folder}/{prefix}_0, _1, ... 를 없는 번호가 나올 때까지 읽습니다.</summary>
-        static Sprite[] LoadFrames(string folder, string prefix, Vector2 pivot)
+        static Sprite[] LoadFrames(string folder, string prefix, Vector2 pivot, int baseHeight)
         {
             var frames = new List<Sprite>();
             for (int i = 0; ; i++)
             {
-                if (Resources.Load<Texture2D>($"Art/{folder}/{prefix}_{i}") == null) break;
-                frames.Add(Art.Load($"{folder}/{prefix}_{i}", pivot, HeroPPU));
+                var tex = Resources.Load<Texture2D>($"Art/{folder}/{prefix}_{i}");
+                if (tex == null) break;
+                // 걷기 그림은 내디딘 발이 서 있는 그림보다 내려가서 캔버스가 아래로 더 김 (위는 같은 자리): 늘어난 줄만큼 피벗을 올림
+                frames.Add(Art.Load($"{folder}/{prefix}_{i}", pivot + new Vector2(0f, tex.height - baseHeight), HeroPPU));
             }
             return frames.ToArray();
         }
